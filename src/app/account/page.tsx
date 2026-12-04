@@ -69,11 +69,23 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
       <section className="rounded-2xl border border-dashed border-line p-6">
         <h2 className="text-lg font-bold">{m.nextStepsTitle}</h2>
         <p className="mt-2 text-ink-muted">{m.nextSteps}</p>
-        {p?.is_seller && (
-          <Link href="/seller" className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover">
-            {m.sellerCta}
-          </Link>
-        )}
+        <div className="mt-4 flex flex-wrap gap-3">
+          {p?.is_admin && (
+            <Link href="/admin" className="inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover">{t.admin.navLabel}</Link>
+          )}
+          {p?.is_buyer && (
+            <>
+              <Link href="/requests" className="inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover">{m.buyerCta}</Link>
+              <Link href="/favorites" className="inline-flex min-h-11 items-center rounded-xl border border-brand px-5 text-sm font-semibold text-brand hover:bg-surface">{m.favoritesCta}</Link>
+            </>
+          )}
+          {p?.is_seller && (
+            <>
+              <Link href="/seller" className="inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover">{m.sellerCta}</Link>
+              <Link href="/seller/requests" className="inline-flex min-h-11 items-center rounded-xl border border-brand px-5 text-sm font-semibold text-brand hover:bg-surface">{m.sellerRequestsCta}</Link>
+            </>
+          )}
+        </div>
       </section>
     </div>
   );

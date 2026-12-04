@@ -37,11 +37,18 @@ export async function SiteHeader() {
             {user ? (
               <>
                 {user.profile?.is_buyer && (
-                  <li>
-                    <Link href="/favorites" className={linkCls}>
-                      {t.favorites.navLabel}
-                    </Link>
-                  </li>
+                  <>
+                    <li>
+                      <Link href="/requests" className={linkCls}>
+                        {t.requests.navLabel}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link href="/favorites" className={linkCls}>
+                        {t.favorites.navLabel}
+                      </Link>
+                    </li>
+                  </>
                 )}
                 {user.profile?.is_admin && (
                   <li>

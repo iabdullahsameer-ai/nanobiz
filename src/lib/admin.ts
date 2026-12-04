@@ -104,11 +104,12 @@ export type EmailLogRow = {
   attempts: number;
   last_error: string | null;
   business_id: string | null;
+  request_id: string | null;
   created_at: string;
   sent_at: string | null;
 };
 
-const EMAIL_COLUMNS = "id, kind, to_email, subject, status, attempts, last_error, business_id, created_at, sent_at";
+export const EMAIL_COLUMNS = "id, kind, to_email, subject, status, attempts, last_error, business_id, request_id, created_at, sent_at";
 
 /** Everything the review screen shows, with short-lived links to every private file. */
 export async function getBusinessForReview(id: string) {
@@ -156,4 +157,64 @@ export async function listEmails(status?: "failed" | null) {
   const { data, error } = await q.returns<EmailLogRow[]>();
   if (error) throw error;
   return data ?? [];
+}
+
+// ───────── users ─────────
+export const USER_FILTERS = ["buyers", "sellers", "suspended"] as const;
+export type UserFilter = (typeof USER_FILTERS)[number];
+
+export type AdminUserRow = {
+  id: string;
+  full_name: string;
+  country: string;
+  phone: string | null;
+  is_buyer: boolean;
+  is_seller: boolean;
+  is_admin: boolean;
+  suspended_at: string | null;
+  created_at: string;
+};
+
+const USER_COLUMNS = "id, full_name, country, phone, is_buyer, is_seller, is_admin, suspended_at, created_at";
+
+/** Emails and sign-in times live in auth.users, which only the server key can read. */
+async function authInfo() {
+  const { data } = await createAdminClient().auth.admin.listUsers({ perPage: 1000 });
+  return new Map((data?.users ?? []).map((u) => [u.id, { email: u.email ?? "", confirmed: !!u.email_confirmed_at, lastSignIn: u.last_sign_in_at ?? null }]));
+}
+
+export async function listUsers(opts: { filter?: UserFilter | null; q?: string }) {
+  const supabase = await createClient();
+  let q = supabase.from("profiles").select(USER_COLUMNS, { count: "exact" }).order("created_at", { ascending: false }).limit(200);
+  if (opts.filter === "buyers") q = q.eq("is_buyer", true);
+  if (opts.filter === "sellers") q = q.eq("is_seller", true);
+  if (opts.filter === "suspended") q = q.not("suspended_at", "is", null);
+  if (opts.q) q = q.ilike("full_name", `%${opts.q}%`);
+  const [{ data, count, error }, info] = await Promise.all([q.returns<AdminUserRow[]>(), authInfo()]);
+  if (error) throw error;
+  return { items: (data ?? []).map((u) => ({ ...u, ...(info.get(u.id) ?? { email: "", confirmed: false, lastSignIn: null }) })), total: count ?? 0 };
+}
+
+export async function userCount() {
+  const supabase = await createClient();
+  const { count } = await supabase.from("profiles").select("id", { count: "exact", head: true });
+  return count ?? 0;
+}
+
+export async function getUser(id: string) {
+  if (!UUID_RE.test(id)) return null;
+  const supabase = await createClient();
+  const { data: profile } = await supabase.from("profiles").select(USER_COLUMNS).eq("id", id).maybeSingle<AdminUserRow>();
+  if (!profile) return null;
+  const [{ data: authUser }, { data: businesses }] = await Promise.all([
+    createAdminClient().auth.admin.getUserById(id),
+    supabase.from("businesses").select("id, title, status, rating").eq("owner_id", id).order("created_at", { ascending: false }),
+  ]);
+  return {
+    profile,
+    email: authUser.user?.email ?? "",
+    confirmed: !!authUser.user?.email_confirmed_at,
+    lastSignIn: authUser.user?.last_sign_in_at ?? null,
+    businesses: (businesses ?? []) as { id: string; title: string | null; status: BusinessStatus; rating: Rating | null }[],
+  };
 }

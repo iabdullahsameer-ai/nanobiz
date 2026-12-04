@@ -342,6 +342,109 @@ try {
   check("pulled business disappears for buyers who saved it", (favGone.data?.length ?? 0) === 0);
   const unfav = await cb.from("favorites").delete().eq("business_id", bizId).select("business_id");
   check("buyer removes a favorite", unfav.data?.length === 1, unfav.error?.message);
+
+  // ───────── phase 5: purchase requests ─────────
+  await ca.rpc("submit_business", { p_id: bizId });
+  await cadm.rpc("admin_approve_business", { p_id: bizId, p_rating: "fair", p_reason: "في النطاق العادل" });
+  const req = (c, extra = {}) =>
+    c.rpc("create_purchase_request", { p_business: bizId, p_message: "أنا مهتم بالبيزنس ده وعايز أعرف تفاصيل أكتر عن الإيجار.", p_method: "whatsapp", p_value: "+12025550123", ...extra });
+
+  const anonReq = await req(anon);
+  check("visitors cannot send purchase requests", !!anonReq.error);
+  const sellerReq = await req(cs);
+  check("seller-only account cannot send purchase requests", sellerReq.error?.hint === "not_buyer", sellerReq.error?.message);
+  const ownReq = await req(ca);
+  check("owner cannot request their own business", ownReq.error?.hint === "own_business", ownReq.error?.message);
+  const draftReq = await req(cb, { p_business: draftBiz.id });
+  check("no requests on unpublished businesses", draftReq.error?.hint === "not_listed", draftReq.error?.message);
+  const badContact = await req(cb, { p_value: "not a phone" });
+  check("contact value is validated in the database", !!badContact.error);
+  const shortMsg = await req(cb, { p_message: "قصيرة" });
+  check("too-short message is refused", !!shortMsg.error);
+  const directReq = await cb.from("purchase_requests").insert({ business_id: bizId, buyer_id: b.user.id, message: "x".repeat(30), contact_method: "email", contact_value: "a@b.co" });
+  check("requests cannot be inserted directly", !!directReq.error);
+
+  const r1 = await req(cb);
+  check("buyer sends a purchase request", !r1.error && !!r1.data, r1.error?.message);
+  const dup = await req(cb);
+  check("only one open request per business", dup.error?.hint === "already_open", dup.error?.message);
+
+  const ownReqRow = await cb.from("purchase_requests").select("id, contact_value").eq("id", r1.data);
+  check("buyer reads own request", ownReqRow.data?.length === 1);
+  const peekReq = await cs.from("purchase_requests").select("id").eq("id", r1.data);
+  check("other users cannot read someone's request", (peekReq.data?.length ?? 0) === 0);
+  const ownerRaw = await ca.from("purchase_requests").select("id").eq("id", r1.data);
+  check("seller cannot read the raw request (contact details)", (ownerRaw.data?.length ?? 0) === 0);
+  const sellerView = await ca.from("seller_requests").select("id, message, status, buyer_country").eq("id", r1.data);
+  check("seller sees the request with the buyer's country only", sellerView.data?.[0]?.buyer_country === "US", JSON.stringify(sellerView.data ?? sellerView.error));
+  const sellerContact = await ca.from("seller_requests").select("contact_value").eq("id", r1.data);
+  check("seller view has no contact details", !!sellerContact.error);
+  const sellerName = await ca.from("seller_requests").select("buyer_id").eq("id", r1.data);
+  check("seller view has no buyer id", !!sellerName.error);
+  const otherSellerView = await cs.from("seller_requests").select("id");
+  check("other sellers see no requests", (otherSellerView.data?.length ?? 0) === 0);
+  const anonView = await anon.from("seller_requests").select("id");
+  check("visitors cannot read seller requests", !!anonView.error || (anonView.data?.length ?? 0) === 0);
+
+  const selfStatus = await cb.from("purchase_requests").update({ status: "done" }).eq("id", r1.data);
+  check("buyer cannot change the status directly", !!selfStatus.error);
+  const buyerAdminRpc = await cb.rpc("admin_set_request_status", { p_id: r1.data, p_status: "done" });
+  check("buyer cannot use the admin status function", !!buyerAdminRpc.error);
+  const sellerAdminRpc = await ca.rpc("admin_set_request_status", { p_id: r1.data, p_status: "done" });
+  check("seller cannot change request status", !!sellerAdminRpc.error);
+
+  const allReqs = await cadm.from("purchase_requests").select("id").eq("id", r1.data);
+  check("admin reads every request", allReqs.data?.length === 1);
+  const contacting = await cadm.rpc("admin_set_request_status", { p_id: r1.data, p_status: "contacting" });
+  const { data: afterC } = await admin.from("purchase_requests").select("status").eq("id", r1.data).single();
+  check("admin moves a request to contacting", !contacting.error && afterC?.status === "contacting", contacting.error?.message);
+  const otherCancel = await ca.rpc("cancel_purchase_request", { p_id: r1.data });
+  check("others cannot cancel someone's request", !!otherCancel.error);
+  const cancel = await cb.rpc("cancel_purchase_request", { p_id: r1.data });
+  const { data: afterX } = await admin.from("purchase_requests").select("status, cancelled_by").eq("id", r1.data).single();
+  check("buyer cancels own open request", !cancel.error && afterX?.status === "cancelled" && afterX?.cancelled_by === "buyer", cancel.error?.message);
+  const r2 = await req(cb);
+  check("buyer can send a new request after cancelling", !r2.error, r2.error?.message);
+  const reopen = await cadm.rpc("admin_set_request_status", { p_id: r1.data, p_status: "new" });
+  check("reopening clashes with the newer open request", reopen.error?.code === "23505", reopen.error?.message);
+
+  // ───────── phase 5: suspending accounts ─────────
+  const selfSuspend = await cb.rpc("admin_set_suspended", { p_user: a.user.id, p_suspended: true });
+  check("non-admins cannot suspend accounts", !!selfSuspend.error);
+  const suspendAdmin = await cadm.rpc("admin_set_suspended", { p_user: adm.user.id, p_suspended: true });
+  check("admins cannot be suspended", !!suspendAdmin.error);
+
+  const suspendSeller = await cadm.rpc("admin_set_suspended", { p_user: a.user.id, p_suspended: true });
+  check("admin suspends a seller", !suspendSeller.error, suspendSeller.error?.message);
+  const goneListing = await anon.from("listings").select("id").eq("id", bizId);
+  check("suspended seller's business leaves the site", (goneListing.data?.length ?? 0) === 0);
+  const goneForBuyer = await cb.from("listings_full").select("id").eq("id", bizId);
+  check("…for buyers too", (goneForBuyer.data?.length ?? 0) === 0);
+  const goneReq = await req(cb, { p_value: "+12025550124" });
+  check("no requests on a suspended seller's business", !!goneReq.error);
+  const suspendedSave = await saveAs(ca, { title: "محاولة بعد الإيقاف", description: "وصف", asking_price_egp: 1900000, details_visible_to: "admin" });
+  check("suspended seller cannot edit", !!suspendedSave.error);
+  const suspendedNew = await ca.from("businesses").insert({ title: null });
+  check("suspended seller cannot create businesses", !!suspendedNew.error);
+  const suspendedProfile = await ca.from("profiles").update({ full_name: "Test A3" }).eq("id", a.user.id).select("id");
+  check("suspended user cannot edit their profile", !!suspendedProfile.error || (suspendedProfile.data?.length ?? 0) === 0);
+
+  const restoreSeller = await cadm.rpc("admin_set_suspended", { p_user: a.user.id, p_suspended: false });
+  const backListing = await anon.from("listings").select("id").eq("id", bizId);
+  check("restored seller's business is listed again", !restoreSeller.error && backListing.data?.length === 1, restoreSeller.error?.message);
+
+  await cadm.rpc("admin_set_suspended", { p_user: b.user.id, p_suspended: true });
+  const suspendedBuyerNumbers = await cb.from("listings_full").select("id").eq("id", bizId);
+  check("suspended buyer loses access to the numbers", (suspendedBuyerNumbers.data?.length ?? 0) === 0);
+  await cb.rpc("cancel_purchase_request", { p_id: r2.data });
+  const suspendedReq = await req(cb);
+  check("suspended buyer cannot send requests", suspendedReq.error?.hint === "not_buyer", suspendedReq.error?.message);
+  const suspendedFav = await cb.from("favorites").insert({ business_id: bizId });
+  check("suspended buyer cannot add favorites", !!suspendedFav.error);
+  await cadm.rpc("admin_set_suspended", { p_user: b.user.id, p_suspended: false });
+  const restoredFav = await cb.from("favorites").insert({ business_id: bizId });
+  check("restored buyer can use the site again", !restoredFav.error, restoredFav.error?.message);
+
   await admin.storage.from("business-photos").remove([photoPath]);
 } finally {
   if (bizId) await admin.storage.from("business-docs").remove([`${bizId}/cr-test.png`]);

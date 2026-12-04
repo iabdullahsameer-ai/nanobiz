@@ -136,3 +136,29 @@ export async function retryEmail(formData: FormData) {
   const sep = safeReturn.includes("?") ? "&" : "?";
   redirect(`${safeReturn}${sep}retry=${ok ? "sent" : "failed"}`);
 }
+
+// ───────── users: suspend / restore ─────────
+// The database flag hides their businesses and blocks their writes (RLS + triggers);
+// the auth ban stops new sign-ins and session refreshes.
+const BAN_FOREVER = "876000h"; // ~100 years
+
+export async function setUserSuspended(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (!UUID_RE.test(id)) redirect("/admin/users");
+  const suspend = formData.get("suspend") === "1";
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_set_suspended", { p_user: id, p_suspended: suspend });
+  if (error) {
+    console.error("suspend failed", error.code, error.hint);
+    redirect(`/admin/users/${id}?error=${error.hint === "is_admin" ? "admin" : "generic"}`);
+  }
+  const { error: banError } = await createAdminClient().auth.admin.updateUserById(id, { ban_duration: suspend ? BAN_FOREVER : "none" });
+  if (banError) {
+    console.error("ban failed", banError.code, banError.message);
+    redirect(`/admin/users/${id}?error=generic`);
+  }
+  revalidatePath("/", "layout");
+  redirect(`/admin/users/${id}?done=${suspend ? "suspended" : "restored"}`);
+}

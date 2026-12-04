@@ -10,6 +10,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     { href: "/admin", label: a.navSummary },
     { href: "/admin/review", label: a.navReview },
     { href: "/admin/businesses", label: a.navAll },
+    { href: "/admin/requests", label: a.navRequests },
+    { href: "/admin/users", label: a.navUsers },
     { href: "/admin/emails", label: a.navEmails },
   ] as const;
   return (

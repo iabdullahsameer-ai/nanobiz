@@ -147,6 +147,7 @@ export async function logIn(_prev: FormState, fd: FormData): Promise<FormState> 
       return { status: "error", error: t().errors.emailNotConfirmed, values, showResend: true };
     }
     if (error.code === "invalid_credentials") return { status: "error", error: t().errors.invalidCredentials, values };
+    if (error.code === "user_banned") return { status: "error", error: t().errors.suspended, values };
     if (error.code === "over_request_rate_limit") return { status: "error", error: t().errors.rateLimited, values };
     console.error("login failed", error.code, error.message);
     return { status: "error", error: t().errors.generic, values };

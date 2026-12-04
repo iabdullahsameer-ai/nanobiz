@@ -13,6 +13,8 @@ import { RatingBadge } from "@/components/RatingBadge";
 import { Alert, SubmitButton } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import { EmailTable } from "../../EmailTable";
+import { RequestList } from "../../RequestList";
+import { adminListRequests } from "@/lib/requests";
 
 const t = getMessages();
 export const metadata: Metadata = { title: t.admin.navReview, robots: { index: false } };
@@ -98,6 +100,7 @@ export default async function ReviewBusinessPage({ params, searchParams }: PageP
   if (!data) notFound();
 
   const { business: b, financials, assets, files, owner, emails } = data;
+  const requests = await adminListRequests({ businessIds: [b.id] });
   const r = t.admin.review;
   const egp = (n: number | null) => (n == null ? r.none : `${money.format(n)} ${t.admin.egp}`);
   const yesNo = (v: boolean | null) => (v == null ? r.none : v ? t.form.yes : t.form.no);
@@ -370,6 +373,10 @@ export default async function ReviewBusinessPage({ params, searchParams }: PageP
             );
           })}
         </div>
+      </Card>
+
+      <Card title={t.admin.navRequests}>
+        <RequestList items={requests} empty={t.admin.requests.empty} />
       </Card>
 
       <Card title={r.sectionEmails}>

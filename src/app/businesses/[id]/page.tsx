@@ -11,6 +11,8 @@ import { UUID_RE } from "@/lib/seller";
 import { createClient } from "@/lib/supabase/server";
 import { RatingBadge } from "@/components/RatingBadge";
 import { FavoriteButton } from "@/components/FavoriteButton";
+import { openRequestFor } from "@/lib/requests";
+import { RequestForm } from "./RequestForm";
 
 const t = getMessages();
 const money = new Intl.NumberFormat("ar-EG");
@@ -56,6 +58,13 @@ export default async function ListingPage({ params }: PageProps<"/businesses/[id
   const showNumbers = canSeeNumbers(user) && !!n;
   const risks = listingRisks(l, showNumbers ? n : null, financials);
   const isBuyer = !!user?.profile?.is_buyer;
+  const R = t.requests;
+  // RLS lets an owner read their own row, so this only finds the business for its owner
+  const isOwner = user?.profile?.is_seller
+    ? !!(await (await createClient()).from("businesses").select("id").eq("id", l.id).eq("owner_id", user.id).maybeSingle()).data
+    : false;
+  const openRequest = isBuyer && !isOwner && user ? await openRequestFor(l.id, user) : null;
+  const dateFmt = new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium" });
   const age = new Date().getFullYear() - l.founded_year;
   const assetsTotal = assets.reduce((s, a) => s + a.estimated_value_egp, 0);
   const riskVars = (vars?: Record<string, number>) =>
@@ -89,9 +98,14 @@ export default async function ListingPage({ params }: PageProps<"/businesses/[id
             {t.categories[l.category as keyof typeof t.categories]} · {t.governorates[l.governorate as keyof typeof t.governorates]} · {l.area}
           </p>
         </div>
-        {isBuyer && (
-          <FavoriteButton businessId={l.id} initial={isFavorite} large labels={{ add: t.favorites.add, remove: t.favorites.remove, limit: t.favorites.limit, failed: t.favorites.failed }} />
-        )}
+        <div className="flex flex-wrap gap-2">
+          {isBuyer && !isOwner && !openRequest && (
+            <a href="#request" className="inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover">{R.formTitle}</a>
+          )}
+          {isBuyer && (
+            <FavoriteButton businessId={l.id} initial={isFavorite} large labels={{ add: t.favorites.add, remove: t.favorites.remove, limit: t.favorites.limit, failed: t.favorites.failed }} />
+          )}
+        </div>
       </div>
 
       <div className="grid gap-5 md:grid-cols-[1fr_1fr]">
@@ -248,7 +262,40 @@ export default async function ListingPage({ params }: PageProps<"/businesses/[id
         )}
       </Card>
 
-      <p className="rounded-xl bg-surface px-4 py-3 text-sm text-ink-muted">{L.nextStep}</p>
+      {!user?.profile?.is_admin && (
+        <section id="request" className="scroll-mt-6 rounded-2xl border-2 border-brand bg-white p-5 sm:p-6">
+          {!user ? (
+            <>
+              <h2 className="text-lg font-bold text-night">{R.loginTitle}</h2>
+              <p className="mt-2 text-sm text-ink-muted">{R.loginBody}</p>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <Link href="/signup" className="inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover">{R.signup}</Link>
+                <Link href={`/login?next=${encodeURIComponent(`/businesses/${l.id}#request`)}`} className="inline-flex min-h-11 items-center rounded-xl border border-brand px-5 text-sm font-semibold text-brand hover:bg-surface">
+                  {R.login}
+                </Link>
+              </div>
+            </>
+          ) : isOwner ? (
+            <>
+              <p className="text-sm">{R.ownBusiness}</p>
+              <Link href="/seller/requests" className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-brand px-5 text-sm font-semibold text-brand hover:bg-surface">{t.sellerRequests.title}</Link>
+            </>
+          ) : !isBuyer ? (
+            <p className="text-sm">{R.sellerOnly}</p>
+          ) : openRequest ? (
+            <>
+              <p className="text-sm">{fill(R.openExists, { date: dateFmt.format(new Date(openRequest.created_at)), status: R.status[openRequest.status] })}</p>
+              <Link href="/requests" className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-brand px-5 text-sm font-semibold text-brand hover:bg-surface">{R.track}</Link>
+            </>
+          ) : (
+            <>
+              <h2 className="text-lg font-bold text-night">{R.formTitle}</h2>
+              <p className="mt-2 mb-4 text-sm text-ink-muted">{R.formLead}</p>
+              <RequestForm businessId={l.id} r={R} loading={t.common.loading} phone={user.profile?.phone ?? ""} email={user.email} />
+            </>
+          )}
+        </section>
+      )}
     </div>
   );
 }

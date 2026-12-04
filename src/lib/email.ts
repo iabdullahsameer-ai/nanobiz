@@ -90,6 +90,51 @@ export function businessRejectedEmail(p: { name: string; title: string; reason: 
   });
 }
 
+export function requestAdminEmail(p: { buyerName: string; country: string; title: string; method: string; contact: string; email: string; phone: string; message: string; link: string }) {
+  const e = getMessages().emails.requestAdmin;
+  return render(fill(e.subject, { title: p.title }), {
+    title: e.title,
+    intro: fill(e.intro, { name: p.buyerName, country: p.country, title: p.title }),
+    blocks: [
+      { label: fill(e.contactLabel, { method: p.method }), value: p.contact, highlight: true },
+      { label: e.emailLabel, value: p.email },
+      ...(p.phone ? [{ label: e.phoneLabel, value: p.phone }] : []),
+      { label: e.messageLabel, value: p.message },
+    ],
+    button: e.button,
+    link: p.link,
+    note: e.note,
+  });
+}
+
+export function requestBuyerEmail(p: { name: string; title: string; method: string; contact: string; message: string; link: string }) {
+  const e = getMessages().emails.requestBuyer;
+  return render(fill(e.subject, { title: p.title }), {
+    title: e.title,
+    intro: fill(e.intro, { name: p.name, title: p.title }),
+    blocks: [
+      { label: fill(e.contactLabel, { method: p.method }), value: p.contact, highlight: true },
+      { label: e.messageLabel, value: p.message },
+    ],
+    button: e.button,
+    link: p.link,
+    note: e.note,
+  });
+}
+
+/** For the seller: the buyer's country and message only, never their name or contact details. */
+export function requestSellerEmail(p: { name: string; title: string; country: string; message: string; link: string }) {
+  const e = getMessages().emails.requestSeller;
+  return render(fill(e.subject, { title: p.title }), {
+    title: e.title,
+    intro: fill(e.intro, { name: p.name, country: p.country, title: p.title }),
+    blocks: [{ label: e.messageLabel, value: p.message }],
+    button: e.button,
+    link: p.link,
+    note: e.note,
+  });
+}
+
 // ───────── sending with a log ─────────
 const FROM = "نانو <no-reply@nanobiz.online>";
 const TRIES = 2;
@@ -147,11 +192,17 @@ export async function deliverLoggedEmail(id: string): Promise<boolean> {
  * Records the email first, then sends it. A failed send stays in the log (status "failed")
  * for the admin to retry; it never undoes the action that triggered it.
  */
-export async function sendLoggedEmail(kind: string, to: string, email: RenderedEmail, businessId?: string): Promise<boolean> {
+export async function sendLoggedEmail(
+  kind: string,
+  to: string,
+  email: RenderedEmail,
+  businessId?: string,
+  opts: { requestId?: string } = {},
+): Promise<boolean> {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("email_log")
-    .insert({ kind, to_email: to, subject: email.subject, html: email.html, text_body: email.text, reply_to: env.adminEmail, business_id: businessId ?? null })
+    .insert({ kind, to_email: to, subject: email.subject, html: email.html, text_body: email.text, reply_to: env.adminEmail, business_id: businessId ?? null, request_id: opts.requestId ?? null })
     .select("id")
     .single();
   if (error || !data) {

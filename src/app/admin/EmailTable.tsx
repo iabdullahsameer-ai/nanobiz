@@ -28,6 +28,11 @@ export function EmailTable({ rows, returnTo, showBusiness = false }: { rows: Ema
                   {r.last_error}
                 </p>
               )}
+              {showBusiness && r.request_id && (
+                <Link href={`/admin/requests/${r.request_id}`} className="mt-1 me-3 inline-block text-xs font-semibold text-brand underline-offset-4 hover:underline">
+                  {e.openRequest}
+                </Link>
+              )}
               {showBusiness && r.business_id && (
                 <Link href={`/admin/businesses/${r.business_id}`} className="mt-1 inline-block text-xs font-semibold text-brand underline-offset-4 hover:underline">
                   {e.openBusiness}

@@ -52,6 +52,10 @@ export const limits = {
     { scope: "mail-ip", id: ip, max: 10, windowSeconds: HOUR },
     { scope: "mail-email", id: email, max: 3, windowSeconds: HOUR },
   ],
+  purchaseRequest: (userId: string): Rule[] => [
+    { scope: "request-hour", id: userId, max: 5, windowSeconds: HOUR },
+    { scope: "request-day", id: userId, max: 20, windowSeconds: 24 * HOUR },
+  ],
   passwordChange: (userId: string): Rule[] => [
     { scope: "pw-change", id: userId, max: 5, windowSeconds: QUARTER },
   ],

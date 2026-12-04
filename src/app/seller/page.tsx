@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { RatingBadge } from "@/components/RatingBadge";
 import { Alert } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
+import { OPEN_STATUSES, sellerRequests } from "@/lib/requests";
 
 const t = getMessages();
 export const metadata: Metadata = { title: t.seller.dashTitle, robots: { index: false } };
@@ -15,7 +16,8 @@ export const metadata: Metadata = { title: t.seller.dashTitle, robots: { index: 
 export default async function SellerDashboard({ searchParams }: PageProps<"/seller">) {
   const user = await requireSeller();
   const sp = await searchParams;
-  const items = await listMyBusinesses(user.id);
+  const [items, requests] = await Promise.all([listMyBusinesses(user.id), sellerRequests()]);
+  const openRequests = requests.filter((r) => OPEN_STATUSES.includes(r.status)).length;
   const s = t.seller;
   const atLimit = items.length >= MAX_BUSINESSES;
   const date = new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium" });
@@ -33,6 +35,14 @@ export default async function SellerDashboard({ searchParams }: PageProps<"/sell
           </form>
         )}
       </div>
+
+      <Link
+        href="/seller/requests"
+        className={`flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-2xl border px-5 py-3 font-semibold hover:border-brand ${openRequests > 0 ? "border-lime bg-lime/30" : "border-line bg-white"}`}
+      >
+        <span>{t.sellerRequests.dashLink}</span>
+        <span className="text-sm text-ink-muted">{t.sellerRequests.openCount.replace("{n}", new Intl.NumberFormat("ar-EG").format(openRequests))}</span>
+      </Link>
 
       {(sp.limit === "1" || atLimit) && <Alert tone="info">{s.limitReached}</Alert>}
       {sp.error === "1" && <Alert tone="error">{t.errors.generic}</Alert>}
