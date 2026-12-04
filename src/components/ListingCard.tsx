@@ -3,6 +3,7 @@ import { getMessages } from "@/i18n";
 import type { ListingRow } from "@/lib/listings";
 import { percent } from "@/lib/business";
 import { RatingBadge } from "./RatingBadge";
+import { ReviewedBadge } from "./ReviewedBadge";
 import { FavoriteButton } from "./FavoriteButton";
 
 const money = new Intl.NumberFormat("ar-EG");
@@ -21,8 +22,9 @@ export function ListingCard({ item, favorite }: { item: ListingRow; favorite?: b
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-ink-muted">{b.noPhoto}</div>
         )}
-        <div className="absolute start-3 top-3">
+        <div className="absolute start-3 top-3 flex flex-col items-start gap-1.5">
           <RatingBadge label={t.ratings[item.rating]} />
+          <ReviewedBadge label={t.reviewed.badge} />
         </div>
       </div>
       <div className="flex flex-1 flex-col gap-2 p-4">

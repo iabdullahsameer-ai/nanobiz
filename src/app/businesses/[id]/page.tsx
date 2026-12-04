@@ -10,6 +10,7 @@ import { percent } from "@/lib/business";
 import { UUID_RE } from "@/lib/seller";
 import { createClient } from "@/lib/supabase/server";
 import { RatingBadge } from "@/components/RatingBadge";
+import { ReviewedBadge } from "@/components/ReviewedBadge";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { openRequestFor } from "@/lib/requests";
 import { RequestForm } from "./RequestForm";
@@ -65,6 +66,7 @@ export default async function ListingPage({ params }: PageProps<"/businesses/[id
     : false;
   const openRequest = isBuyer && !isOwner && user ? await openRequestFor(l.id, user) : null;
   const dateFmt = new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium" });
+  const longDate = new Intl.DateTimeFormat("ar-EG", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Cairo" });
   const age = new Date().getFullYear() - l.founded_year;
   const assetsTotal = assets.reduce((s, a) => s + a.estimated_value_egp, 0);
   const riskVars = (vars?: Record<string, number>) =>
@@ -123,6 +125,15 @@ export default async function ListingPage({ params }: PageProps<"/businesses/[id
           <p className="mt-2 text-xs text-ink-muted">{L.ratingNote}</p>
         </section>
       </div>
+
+      <section className="rounded-2xl border border-brand bg-white p-5 sm:p-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <ReviewedBadge label={t.reviewed.badge} large />
+          <h2 className="font-bold text-night">{t.reviewed.title}</h2>
+        </div>
+        <p className="mt-3 leading-relaxed">{fill(t.reviewed.body, { date: longDate.format(new Date(l.approved_at)) })}</p>
+        <p className="mt-2 text-xs text-ink-muted">{t.reviewed.note}</p>
+      </section>
 
       <Card title={L.facts}>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
