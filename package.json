@@ -9,7 +9,9 @@
     "lint": "eslint",
     "emails:build": "node scripts/build-auth-email-templates.mjs",
     "admin:create": "node --env-file=.env.local scripts/create-admin.mjs",
-    "test:rls": "node --env-file=.env.local scripts/test-rls.mjs"
+    "test:rls": "node --env-file=.env.local scripts/test-rls.mjs",
+    "backup": "node --env-file=.env.local scripts/backup.mjs",
+    "restore": "node --env-file=.env.local scripts/restore.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

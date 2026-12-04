@@ -45,10 +45,14 @@ export function SignupForm({ m, common, countries }: Props) {
         <select
           id="country"
           name="country"
-          value={country}
+          defaultValue={v.country || "EG"}
+          key={`country-${v.country ?? ""}`}
           onChange={(ev) => {
             setCountry(ev.target.value);
-            if (ev.target.value !== "EG" && role !== "buyer") setRole("");
+            if (ev.target.value !== "EG" && role !== "buyer") {
+              setRole("");
+              ev.currentTarget.form?.querySelectorAll<HTMLInputElement>('input[name="role"]').forEach((r) => (r.checked = false));
+            }
           }}
           className={`block min-h-12 w-full rounded-xl border bg-white px-4 text-base ${e.country ? "border-red-400" : "border-line"}`}
           autoComplete="country"
@@ -92,7 +96,7 @@ export function SignupForm({ m, common, countries }: Props) {
                   type="radio"
                   name="role"
                   value={r.value}
-                  checked={role === r.value}
+                  defaultChecked={v.role === r.value}
                   onChange={() => setRole(r.value)}
                   disabled={disabled}
                   className="accent-brand"
