@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+/* Nano brand tokens */
+@theme {
+  --color-brand: #5b2ee5;        /* buttons */
+  --color-brand-hover: #4a22c9;
+  --color-night: #2b1a6b;        /* header */
+  --color-lime: #c6f432;         /* ratings & highlights (dark text only) */
+  --color-surface: #f5f3ff;      /* page background */
+  --color-ink: #1b1433;          /* body text */
+  --color-ink-muted: #4f4670;
+  --color-line: #ddd6f6;         /* borders */
+
+  --font-sans: var(--font-readex), system-ui, sans-serif;
+}
+
+html {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-brand);
+  outline-offset: 2px;
+}
