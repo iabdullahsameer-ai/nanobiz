@@ -2,7 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser, type CurrentUser } from "@/lib/auth";
-import { FILE_KINDS, type BusinessStatus, type Draft, type FileCounts, type FileKind } from "@/lib/business";
+import { FILE_KINDS, type BusinessStatus, type Draft, type FileCounts, type FileKind, type Rating } from "@/lib/business";
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -18,6 +18,8 @@ export type BusinessRow = Omit<Draft, "financials" | "assets"> & {
   rejection_reason: string | null;
   submitted_at: string | null;
   updated_at: string;
+  rating: Rating | null;
+  rating_reason: string | null;
 };
 
 export type FileRow = {
@@ -32,17 +34,22 @@ export type FileRow = {
 };
 
 const BUSINESS_COLUMNS =
-  "id, status, rejection_reason, submitted_at, updated_at, title, category, description, governorate, area, address, map_url, founded_year, employees, asking_price_egp, sale_type, sale_percentage, sale_reason, premises_type, monthly_rent_egp, lease_months_remaining, transferred_debts_egp, owner_operated, manager_salary_egp, social_links, details_visible_to";
+  "id, status, rejection_reason, submitted_at, updated_at, rating, rating_reason, title, category, description, governorate, area, address, map_url, founded_year, employees, asking_price_egp, sale_type, sale_percentage, sale_reason, premises_type, monthly_rent_egp, lease_months_remaining, transferred_debts_egp, owner_operated, manager_salary_egp, social_links, details_visible_to";
 
 export async function listMyBusinesses(userId: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("businesses")
-    .select("id, title, status, rejection_reason, updated_at, category, governorate")
+    .select("id, title, status, rejection_reason, rating, updated_at, category, governorate")
     .eq("owner_id", userId)
     .order("created_at", { ascending: false });
   if (error) throw error;
   return data;
+}
+
+/** Statuses in which the owner may change data and files (approved: substantive changes go back to review). */
+export function isEditable(status: BusinessStatus) {
+  return status === "draft" || status === "rejected" || status === "approved";
 }
 
 /** Loads one of the signed-in seller's businesses with everything the form needs (RLS-checked). */

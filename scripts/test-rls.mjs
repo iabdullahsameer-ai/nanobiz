@@ -16,7 +16,7 @@ const admin = createClient(url, secret, { auth: { persistSession: false, autoRef
 const tag = randomBytes(4).toString("hex");
 const pw = `Test${randomBytes(6).toString("hex")}9`;
 const created = [];
-let bizId;
+let bizId, bizData, bizFin, bizAssets;
 let failures = 0;
 
 function check(name, ok, detail = "") {
@@ -112,20 +112,18 @@ try {
   bizId = biz.data?.id;
 
   const year = new Date().getFullYear();
-  const save = await ca.rpc("save_business", {
-    p_id: bizId,
-    p_business: {
-      title: "كافيه تجربة", category: "cafe_restaurant", description: "وصف", governorate: "cairo", area: "مدينة نصر",
-      address: "شارع", founded_year: year - 5, employees: 4, asking_price_egp: 1500000, sale_type: "full",
-      sale_reason: "سفر", premises_type: "rented", monthly_rent_egp: 20000, lease_months_remaining: 30,
-      transferred_debts_egp: 0, owner_operated: true, manager_salary_egp: 15000, social_links: [], details_visible_to: "buyers",
-    },
-    p_financials: [
-      { year: year - 1, revenue_egp: 2000000, expenses_egp: 1500000, net_profit_egp: 500000 },
-      { year: year - 2, revenue_egp: 1800000, expenses_egp: 1400000, net_profit_egp: 400000 },
-    ],
-    p_assets: [{ name: "ماكينة", description: null, estimated_value_egp: 100000 }],
-  });
+  bizData = {
+    title: "كافيه تجربة", category: "cafe_restaurant", description: "وصف", governorate: "cairo", area: "مدينة نصر",
+    address: "شارع", founded_year: year - 5, employees: 4, asking_price_egp: 1500000, sale_type: "full",
+    sale_reason: "سفر", premises_type: "rented", monthly_rent_egp: 20000, lease_months_remaining: 30,
+    transferred_debts_egp: 0, owner_operated: true, manager_salary_egp: 15000, social_links: [], details_visible_to: "buyers",
+  };
+  bizFin = [
+    { year: year - 1, revenue_egp: 2000000, expenses_egp: 1500000, net_profit_egp: 500000 },
+    { year: year - 2, revenue_egp: 1800000, expenses_egp: 1400000, net_profit_egp: 400000 },
+  ];
+  bizAssets = [{ name: "ماكينة", description: null, estimated_value_egp: 100000 }];
+  const save = await ca.rpc("save_business", { p_id: bizId, p_business: bizData, p_financials: bizFin, p_assets: bizAssets });
   check("seller saves own draft", !save.error, save.error?.message);
 
   const selfApprove = await ca.from("businesses").update({ status: "approved" }).eq("id", bizId);
@@ -188,6 +186,85 @@ try {
   for (let i = 0; i < 4; i++) await ca.from("businesses").insert({ title: null });
   const sixth = await ca.from("businesses").insert({ title: null }).select("id");
   check("sixth business is refused (limit 5)", !!sixth.error);
+
+  // ───────── phase 3: admin review, ratings, edits after approval, email log ─────────
+  const status = async () => (await admin.from("businesses").select("status").eq("id", bizId).single()).data?.status;
+  const saveAs = (client, patch = {}) =>
+    client.rpc("save_business", { p_id: bizId, p_business: { ...bizData, ...patch }, p_financials: bizFin, p_assets: bizAssets });
+
+  const selfApproveRpc = await ca.rpc("admin_approve_business", { p_id: bizId, p_rating: "bargain", p_reason: "سعر ممتاز" });
+  check("seller cannot call the approve function", !!selfApproveRpc.error);
+  const selfRate = await ca.from("businesses").update({ rating: "bargain" }).eq("id", bizId);
+  check("seller cannot write a rating", !!selfRate.error);
+  const buyerReject = await cb.rpc("admin_reject_business", { p_id: bizId, p_reason: "سبب طويل كفاية للاختبار" });
+  check("buyer cannot reject businesses", !!buyerReject.error);
+
+  const log = await admin.from("email_log").insert({ kind: "test", to_email: "x@example.com", subject: "s", html: "h", text_body: "t", business_id: bizId }).select("id").single();
+  const sellerLog = await ca.from("email_log").select("id").eq("id", log.data?.id);
+  check("seller cannot read the email log", (sellerLog.data?.length ?? 0) === 0);
+  const sellerLogWrite = await ca.from("email_log").insert({ kind: "x", to_email: "x@example.com", subject: "s", html: "h", text_body: "t" });
+  check("seller cannot write to the email log", !!sellerLogWrite.error);
+
+  const adm = await makeUser("adm", { full_name: "Test Admin", country: "EG", phone: "+201001234570", is_buyer: true });
+  await admin.from("profiles").update({ is_admin: true }).eq("id", adm.user.id);
+  const cadm = await signIn(adm.user.email);
+
+  const adminLog = await cadm.from("email_log").select("id").eq("id", log.data?.id);
+  check("admin reads the email log", adminLog.data?.length === 1, adminLog.error?.message);
+  await admin.from("email_log").delete().eq("id", log.data?.id);
+  const adminRead = await cadm.from("businesses").select("id").eq("id", bizId);
+  check("admin reads any business", adminRead.data?.length === 1);
+  const adminDoc = await cadm.storage.from("business-docs").createSignedUrl(`${bizId}/cr-test.png`, 60);
+  check("admin gets links to private documents", !adminDoc.error, adminDoc.error?.message);
+
+  const shortReject = await cadm.rpc("admin_reject_business", { p_id: bizId, p_reason: "قصير" });
+  check("rejection needs a written reason (10+ chars)", !!shortReject.error);
+  const noRating = await cadm.rpc("admin_approve_business", { p_id: bizId, p_rating: null, p_reason: "سبب" });
+  check("approval needs a rating", !!noRating.error);
+  const badRating = await cadm.rpc("admin_approve_business", { p_id: bizId, p_rating: "cheap", p_reason: "سبب مقبول" });
+  check("approval refuses unknown ratings", !!badRating.error);
+
+  const reject = await cadm.rpc("admin_reject_business", { p_id: bizId, p_reason: "السجل التجاري مش واضح، ارفع نسخة أوضح." });
+  check("admin rejects with a reason", !reject.error && (await status()) === "rejected", reject.error?.message);
+  const resubmit = await ca.rpc("submit_business", { p_id: bizId });
+  check("seller resubmits after rejection", !resubmit.error && (await status()) === "pending_review", resubmit.error?.message);
+
+  const approve = await cadm.rpc("admin_approve_business", { p_id: bizId, p_rating: "fair", p_reason: "السعر 3 أضعاف الربح المعدل" });
+  check("admin approves with a rating", !approve.error && (await status()) === "approved", approve.error?.message);
+
+  const direct = await ca.from("businesses").update({ asking_price_egp: 1 }).eq("id", bizId).select("id");
+  check("seller cannot change an approved business directly", (direct.data?.length ?? 0) === 0);
+
+  const minor = await saveAs(ca, { title: "كافيه تجربة معدّل", description: "وصف أطول" });
+  check("non-substantive edit keeps it published", minor.data === "saved" && (await status()) === "approved", minor.error?.message);
+
+  const blank = await saveAs(ca, { title: null });
+  check("approved business cannot be saved incomplete", !!blank.error && (await status()) === "approved");
+
+  const otherEdit = await saveAs(cb, { title: "اختراق" });
+  check("other user cannot edit an approved business", !!otherEdit.error);
+
+  const major = await saveAs(ca, { asking_price_egp: 1900000 });
+  check("price change sends it back to review", major.data === "review" && (await status()) === "pending_review", major.error?.message);
+
+  await cadm.rpc("admin_approve_business", { p_id: bizId, p_rating: "overpriced", p_reason: "السعر فوق النطاق العادل" });
+  await admin.from("business_files").insert({ business_id: bizId, kind: "tax_card", bucket: "business-docs", path: `${bizId}/t-new`, mime_type: "image/png", size_bytes: 10 });
+  check("a new document sends it back to review", (await status()) === "pending_review");
+
+  await cadm.rpc("admin_approve_business", { p_id: bizId, p_rating: "overpriced", p_reason: "السعر فوق النطاق العادل" });
+  const { data: onePhoto } = await admin.from("business_files").select("id").eq("business_id", bizId).eq("kind", "photo").limit(1).single();
+  const dropPhoto = await ca.from("business_files").delete().eq("id", onePhoto.id).select("id");
+  check("published business keeps at least 3 photos", !!dropPhoto.error && dropPhoto.error.hint === "min_files", dropPhoto.error?.message);
+  check("…and stays published", (await status()) === "approved");
+
+  const sellerRerate = await ca.rpc("admin_update_rating", { p_id: bizId, p_rating: "bargain", p_reason: "لقطة فعلا" });
+  check("seller cannot change the rating", !!sellerRerate.error);
+  const rerate = await cadm.rpc("admin_update_rating", { p_id: bizId, p_rating: "bargain", p_reason: "بعد مراجعة الأصول: لقطة" });
+  const { data: rated } = await admin.from("businesses").select("rating").eq("id", bizId).single();
+  check("admin edits the rating", !rerate.error && rated?.rating === "bargain", rerate.error?.message);
+
+  const unpublish = await cadm.rpc("admin_reject_business", { p_id: bizId, p_reason: "البيزنس اتقفل حسب كلام المالك." });
+  check("admin can pull a published business", !unpublish.error && (await status()) === "rejected", unpublish.error?.message);
 } finally {
   if (bizId) await admin.storage.from("business-docs").remove([`${bizId}/cr-test.png`]);
   for (const id of created) await admin.auth.admin.deleteUser(id);

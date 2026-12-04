@@ -1,0 +1,138 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getMessages } from "@/i18n";
+import { env } from "@/lib/env";
+import { RATINGS } from "@/lib/business";
+import { requireAdmin } from "@/lib/admin";
+import { UUID_RE } from "@/lib/seller";
+import { businessApprovedEmail, businessRejectedEmail, deliverLoggedEmail, sendLoggedEmail } from "@/lib/email";
+
+const approveSchema = z.object({
+  id: z.string().regex(UUID_RE),
+  rating: z.enum(RATINGS),
+  reason: z.string().trim().min(5).max(300),
+});
+const rejectSchema = z.object({
+  id: z.string().regex(UUID_RE),
+  reason: z.string().trim().min(10).max(1000),
+});
+
+function back(id: string, params: string): never {
+  redirect(`/admin/businesses/${id}?${params}`);
+}
+
+/** Owner's name, email and the business title, for the notification email. */
+async function recipient(businessId: string) {
+  const admin = createAdminClient();
+  const { data: b } = await admin.from("businesses").select("title, owner_id").eq("id", businessId).maybeSingle();
+  if (!b) return null;
+  const [{ data: profile }, { data: user }] = await Promise.all([
+    admin.from("profiles").select("full_name").eq("id", b.owner_id).maybeSingle(),
+    admin.auth.admin.getUserById(b.owner_id),
+  ]);
+  const email = user.user?.email;
+  if (!email) return null;
+  return { email, name: profile?.full_name ?? "", title: b.title ?? "" };
+}
+
+function refresh(id: string) {
+  revalidatePath("/admin", "layout");
+  revalidatePath(`/seller/${id}`);
+  revalidatePath("/seller");
+}
+
+export async function approveBusiness(formData: FormData) {
+  await requireAdmin();
+  const parsed = approveSchema.safeParse(Object.fromEntries(formData));
+  const id = String(formData.get("id") ?? "");
+  if (!UUID_RE.test(id)) redirect("/admin/review");
+  if (!parsed.success) back(id, "error=approve_invalid");
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_approve_business", { p_id: id, p_rating: parsed.data.rating, p_reason: parsed.data.reason });
+  if (error) {
+    console.error("approve failed", error.code, error.hint);
+    back(id, `error=${error.hint === "wrong_status" ? "wrong_status" : "generic"}`);
+  }
+
+  const to = await recipient(id);
+  const t = getMessages();
+  let mailed = false;
+  if (to) {
+    mailed = await sendLoggedEmail(
+      "business_approved",
+      to.email,
+      businessApprovedEmail({ name: to.name, title: to.title, rating: t.ratings[parsed.data.rating], reason: parsed.data.reason, link: `${env.siteUrl}/seller/${id}` }),
+      id,
+    );
+  }
+  refresh(id);
+  back(id, `done=approved${mailed ? "" : "&mail=failed"}`);
+}
+
+export async function rejectBusiness(formData: FormData) {
+  await requireAdmin();
+  const parsed = rejectSchema.safeParse(Object.fromEntries(formData));
+  const id = String(formData.get("id") ?? "");
+  if (!UUID_RE.test(id)) redirect("/admin/review");
+  if (!parsed.success) back(id, "error=reject_invalid");
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_reject_business", { p_id: id, p_reason: parsed.data.reason });
+  if (error) {
+    console.error("reject failed", error.code, error.hint);
+    back(id, `error=${error.hint === "wrong_status" ? "wrong_status" : "generic"}`);
+  }
+
+  const to = await recipient(id);
+  let mailed = false;
+  if (to) {
+    mailed = await sendLoggedEmail(
+      "business_rejected",
+      to.email,
+      businessRejectedEmail({ name: to.name, title: to.title, reason: parsed.data.reason, link: `${env.siteUrl}/seller/${id}` }),
+      id,
+    );
+  }
+  refresh(id);
+  back(id, `done=rejected${mailed ? "" : "&mail=failed"}`);
+}
+
+/** Changing the rating of a published business doesn't email the seller. */
+export async function updateRating(formData: FormData) {
+  await requireAdmin();
+  const parsed = approveSchema.safeParse(Object.fromEntries(formData));
+  const id = String(formData.get("id") ?? "");
+  if (!UUID_RE.test(id)) redirect("/admin/businesses");
+  if (!parsed.success) back(id, "error=approve_invalid");
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_update_rating", { p_id: id, p_rating: parsed.data.rating, p_reason: parsed.data.reason });
+  if (error) {
+    console.error("rating update failed", error.code, error.hint);
+    back(id, "error=wrong_status");
+  }
+  refresh(id);
+  back(id, "done=rating");
+}
+
+export async function retryEmail(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const returnTo = String(formData.get("returnTo") ?? "/admin/emails");
+  const safeReturn = returnTo.startsWith("/admin/") && !returnTo.startsWith("//") ? returnTo : "/admin/emails";
+  if (!UUID_RE.test(id)) redirect(safeReturn);
+  // The row must be readable by this admin through RLS before the server key resends it.
+  const supabase = await createClient();
+  const { data } = await supabase.from("email_log").select("id").eq("id", id).maybeSingle();
+  if (!data) redirect(safeReturn);
+  const ok = await deliverLoggedEmail(id);
+  revalidatePath("/admin", "layout");
+  const sep = safeReturn.includes("?") ? "&" : "?";
+  redirect(`${safeReturn}${sep}retry=${ok ? "sent" : "failed"}`);
+}

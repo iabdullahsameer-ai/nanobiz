@@ -31,6 +31,13 @@ export async function SiteHeader() {
             </li>
             {user ? (
               <>
+                {user.profile?.is_admin && (
+                  <li>
+                    <Link href="/admin" className={linkCls}>
+                      {t.admin.navLabel}
+                    </Link>
+                  </li>
+                )}
                 {user.profile?.is_seller && (
                   <li>
                     <Link href="/seller" className={linkCls}>

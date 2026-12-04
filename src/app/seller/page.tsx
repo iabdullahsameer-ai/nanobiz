@@ -3,8 +3,9 @@ import Link from "next/link";
 import { getMessages } from "@/i18n";
 import { listMyBusinesses, requireSeller } from "@/lib/seller";
 import { createBusiness, deleteDraft } from "@/app/actions/business";
-import { MAX_BUSINESSES, type BusinessStatus } from "@/lib/business";
+import { MAX_BUSINESSES, type BusinessStatus, type Rating } from "@/lib/business";
 import { StatusBadge } from "@/components/StatusBadge";
+import { RatingBadge } from "@/components/RatingBadge";
 import { Alert } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 
@@ -51,7 +52,10 @@ export default async function SellerDashboard({ searchParams }: PageProps<"/sell
                     {` · ${s.updated}: ${date.format(new Date(b.updated_at))}`}
                   </p>
                 </div>
-                <StatusBadge status={b.status as BusinessStatus} label={t.status[b.status as BusinessStatus]} />
+                <div className="flex flex-wrap gap-2">
+                  {b.status === "approved" && b.rating && <RatingBadge label={t.ratings[b.rating as Rating]} />}
+                  <StatusBadge status={b.status as BusinessStatus} label={t.status[b.status as BusinessStatus]} />
+                </div>
               </div>
               {b.status === "rejected" && b.rejection_reason && (
                 <div className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-900">

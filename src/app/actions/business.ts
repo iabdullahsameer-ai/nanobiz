@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getMessages } from "@/i18n";
 import { draftSchema, FILE_RULES, missingItems, type Draft, type FileKind, type MissingKey } from "@/lib/business";
-import { getMyBusiness, requireSeller, UUID_RE } from "@/lib/seller";
+import { getMyBusiness, isEditable, requireSeller, UUID_RE } from "@/lib/seller";
 
 export type SaveResult = {
   ok: boolean;
@@ -14,6 +14,8 @@ export type SaveResult = {
   fieldErrors?: Record<string, string>;
   missing?: MissingKey[];
   submitted?: boolean;
+  /** an approved business went back to review because of a substantive change */
+  toReview?: boolean;
 };
 
 function m() {
@@ -45,7 +47,7 @@ async function save(id: string, raw: unknown): Promise<SaveResult & { draft?: Dr
 
   const { business, financials, assets } = cleanPayload(parsed.data);
   const supabase = await createClient();
-  const { error } = await supabase.rpc("save_business", {
+  const { data, error } = await supabase.rpc("save_business", {
     p_id: id,
     p_business: business,
     p_financials: financials,
@@ -53,10 +55,12 @@ async function save(id: string, raw: unknown): Promise<SaveResult & { draft?: Dr
   });
   if (error) {
     if (error.code === "42501") return { ok: false, message: m().errors.notEditable };
+    // an approved business can't be saved incomplete: the database refuses with a hint
+    if (error.code === "P0001") return { ok: false, message: m().errors.incomplete };
     console.error("save_business failed", error.code, error.message);
     return { ok: false, message: getMessages().errors.generic };
   }
-  return { ok: true, draft: parsed.data };
+  return { ok: true, draft: parsed.data, toReview: data === "review" };
 }
 
 export async function createBusiness() {
@@ -101,6 +105,25 @@ export async function submitBusiness(id: string, raw: unknown): Promise<SaveResu
   revalidatePath("/seller");
   revalidatePath(`/seller/${id}`);
   return { ok: true, submitted: true, message: m().submitted };
+}
+
+/** Edits to a published business: saved directly, or sent back to review if substantive (decided in the database). */
+export async function saveApprovedChanges(id: string, raw: unknown): Promise<SaveResult> {
+  const user = await requireSeller();
+  if (!UUID_RE.test(id)) return { ok: false, message: m().errors.notEditable };
+  const loaded = await getMyBusiness(id, user.id);
+  if (!loaded || loaded.business.status !== "approved") return { ok: false, message: m().errors.notEditable };
+
+  const parsed = draftSchema.safeParse(raw);
+  if (parsed.success) {
+    const missing = missingItems(parsed.data, loaded.counts);
+    if (missing.length) return { ok: false, message: m().errors.incomplete, missing };
+  }
+  const res = await save(id, raw);
+  if (!res.ok) return res;
+  revalidatePath("/seller");
+  revalidatePath(`/seller/${id}`);
+  return { ok: true, toReview: res.toReview, submitted: res.toReview, message: res.toReview ? m().changesToReview : m().changesSaved };
 }
 
 export async function withdrawBusiness(formData: FormData) {
@@ -151,7 +174,8 @@ export async function registerFile(businessId: string, kind: FileKind, path: str
   if (!valid) return { ok: false, message: fm.failed };
 
   const loaded = await getMyBusiness(businessId, user.id);
-  const editable = loaded && (loaded.business.status === "draft" || loaded.business.status === "rejected");
+  // on an approved business, a new document sends it back to review (database trigger)
+  const editable = loaded && isEditable(loaded.business.status);
   const discard = async (message: string) => {
     await admin.storage.from(rule.bucket).remove([path]);
     return { ok: false, message };
@@ -181,6 +205,7 @@ export async function registerFile(businessId: string, kind: FileKind, path: str
     return discard(fm.failed);
   }
   revalidatePath(`/seller/${businessId}`);
+  revalidatePath("/seller");
   return { ok: true };
 }
 
@@ -190,8 +215,10 @@ export async function deleteFile(fileId: string): Promise<FileResult> {
   const supabase = await createClient();
   // RLS: only the owner of an editable business can delete; returns the row so we know the path
   const { data, error } = await supabase.from("business_files").delete().eq("id", fileId).select("bucket, path, business_id").maybeSingle();
+  if (error?.hint === "min_files") return { ok: false, message: m().files.minFiles };
   if (error || !data) return { ok: false, message: m().errors.notEditable };
   await createAdminClient().storage.from(data.bucket).remove([data.path]);
   revalidatePath(`/seller/${data.business_id}`);
+  revalidatePath("/seller");
   return { ok: true };
 }

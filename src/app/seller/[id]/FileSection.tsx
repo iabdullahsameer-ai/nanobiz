@@ -15,11 +15,13 @@ type Props = {
   files: FileRow[];
   editable: boolean;
   fm: Messages["form"]["files"];
+  /** extra warning under the hint (e.g. "changing documents sends it back to review") */
+  note?: string;
 };
 
 const EXT: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-export function FileSection({ businessId, kind, files, editable, fm }: Props) {
+export function FileSection({ businessId, kind, files, editable, fm, note }: Props) {
   const rule = FILE_RULES[kind];
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -91,6 +93,7 @@ export function FileSection({ businessId, kind, files, editable, fm }: Props) {
         <span className="text-xs text-ink-muted">{fm.count.replace("{n}", String(files.length)).replace("{max}", String(rule.max))}</span>
       </div>
       <p className="mt-1 text-xs text-ink-muted">{isPhoto ? fm.photosHint : fm.docsHint}</p>
+      {editable && note && <p className="mt-1 text-xs font-semibold text-amber-800">{note}</p>}
 
       {files.length > 0 && (
         <ul className={isPhoto ? "mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5" : "mt-3 space-y-2"}>

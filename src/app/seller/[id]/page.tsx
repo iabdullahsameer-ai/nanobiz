@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getMessages } from "@/i18n";
-import { getMyBusiness, requireSeller } from "@/lib/seller";
+import { getMyBusiness, isEditable, requireSeller } from "@/lib/seller";
+import { RatingBadge } from "@/components/RatingBadge";
 import { withdrawBusiness } from "@/app/actions/business";
 import { FILE_KINDS, type BusinessStatus } from "@/lib/business";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -15,15 +16,17 @@ export const metadata: Metadata = { title: t.form.editTitle, robots: { index: fa
 
 const str = (v: unknown) => (v == null ? "" : String(v));
 
-export default async function SellerBusinessPage({ params }: PageProps<"/seller/[id]">) {
+export default async function SellerBusinessPage({ params, searchParams }: PageProps<"/seller/[id]">) {
   const { id } = await params;
+  const sp = await searchParams;
   const user = await requireSeller(`/seller/${id}`);
   const loaded = await getMyBusiness(id, user.id);
   if (!loaded) notFound();
 
   const { business: b, financials, assets, files, counts } = loaded;
   const status = b.status as BusinessStatus;
-  const editable = status === "draft" || status === "rejected";
+  const editable = isEditable(status);
+  const approved = status === "approved";
   const s = t.seller;
 
   const initial: FormValues = {
@@ -44,7 +47,15 @@ export default async function SellerBusinessPage({ params }: PageProps<"/seller/
   const fileSections = (
     <div className="space-y-3">
       {FILE_KINDS.map((k) => (
-        <FileSection key={k} businessId={b.id} kind={k} files={files.filter((f) => f.kind === k)} editable={editable} fm={t.form.files} />
+        <FileSection
+          key={k}
+          businessId={b.id}
+          kind={k}
+          files={files.filter((f) => f.kind === k)}
+          editable={editable}
+          fm={t.form.files}
+          note={approved && k !== "photo" ? s.docsReviewNote : undefined}
+        />
       ))}
     </div>
   );
@@ -58,12 +69,24 @@ export default async function SellerBusinessPage({ params }: PageProps<"/seller/
         <h1 className="text-2xl font-bold text-night sm:text-3xl">{b.title ?? s.untitled}</h1>
         <StatusBadge status={status} label={t.status[status]} />
       </div>
+      {sp.changed === "review" && status === "pending_review" && <Alert tone="success">{t.form.changesToReview}</Alert>}
       <Alert tone={status === "rejected" ? "error" : "info"}>
         {statusText}
         {status === "rejected" && b.rejection_reason && (
-          <span className="mt-1 block font-semibold">{s.rejectedReason}: {b.rejection_reason}</span>
+          <span className="mt-1 block font-semibold whitespace-pre-wrap">{s.rejectedReason}: {b.rejection_reason}</span>
         )}
       </Alert>
+
+      {approved && b.rating && (
+        <section className="rounded-2xl border border-lime bg-white p-5">
+          <h2 className="text-sm font-semibold text-ink-muted">{s.ratingTitle}</h2>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <RatingBadge label={t.ratings[b.rating]} large />
+            {b.rating_reason && <p className="text-sm">{b.rating_reason}</p>}
+          </div>
+        </section>
+      )}
+      {approved && <Alert tone="info">{s.approvedEditNote}</Alert>}
 
       {editable ? (
         <BusinessForm
@@ -72,6 +95,7 @@ export default async function SellerBusinessPage({ params }: PageProps<"/seller/
           counts={counts}
           t={{ form: t.form, categories: t.categories, governorates: t.governorates, loading: t.common.loading }}
           files={fileSections}
+          mode={approved ? "approved" : "draft"}
         />
       ) : (
         <>

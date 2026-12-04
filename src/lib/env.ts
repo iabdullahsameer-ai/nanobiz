@@ -22,4 +22,11 @@ export const env = {
   get rateLimitSalt() {
     return required("RATE_LIMIT_SALT");
   },
+  get resendApiKey() {
+    return required("RESEND_API_KEY");
+  },
+  /** Replies to app emails go here. */
+  get adminEmail() {
+    return required("ADMIN_EMAIL");
+  },
 };

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { saveBusinessDraft, submitBusiness, type SaveResult } from "@/app/actions/business";
+import { saveApprovedChanges, saveBusinessDraft, submitBusiness, type SaveResult } from "@/app/actions/business";
 import { CATEGORIES, GOVERNORATES, missingItems, toNumber, type FileCounts, type MissingKey } from "@/lib/business";
 import { Alert } from "@/components/ui";
 import type { Messages } from "@/i18n";
@@ -23,6 +23,8 @@ type Props = {
   counts: FileCounts;
   t: { form: Messages["form"]; categories: Messages["categories"]; governorates: Messages["governorates"]; loading: string };
   files: ReactNode;
+  /** "approved": a published business; one save button, and the database decides if it goes back to review */
+  mode?: "draft" | "approved";
 };
 
 const inputCls = "block min-h-12 w-full rounded-xl border border-line bg-white px-4 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/30";
@@ -54,7 +56,7 @@ function toDraftForCheck(v: FormValues) {
   };
 }
 
-export function BusinessForm({ id, initial, counts, t, files }: Props) {
+export function BusinessForm({ id, initial, counts, t, files, mode = "draft" }: Props) {
   const f = t.form;
   const router = useRouter();
   const [v, setV] = useState<FormValues>(initial);
@@ -70,13 +72,14 @@ export function BusinessForm({ id, initial, counts, t, files }: Props) {
   const total = 24;
   const err = result?.fieldErrors ?? {};
 
-  function run(kind: "save" | "submit") {
+  function run(kind: "save" | "submit" | "approved") {
     startTransition(async () => {
-      const action = kind === "save" ? saveBusinessDraft : submitBusiness;
+      const action = kind === "save" ? saveBusinessDraft : kind === "submit" ? submitBusiness : saveApprovedChanges;
       const res = await action(id, toPayload(v));
       setResult(res);
       if (res.ok) setDirty(false);
-      if (res.submitted) router.refresh();
+      if (res.toReview) router.replace(`/seller/${id}?changed=review`);
+      else if (res.submitted || (kind === "approved" && res.ok)) router.refresh();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
   }
@@ -148,7 +151,7 @@ export function BusinessForm({ id, initial, counts, t, files }: Props) {
             </ul>
           </details>
         ) : (
-          <p className="mt-2 text-sm font-semibold text-night">{f.readyTitle}</p>
+          mode === "draft" && <p className="mt-2 text-sm font-semibold text-night">{f.readyTitle}</p>
         )}
       </div>
 
@@ -301,12 +304,20 @@ export function BusinessForm({ id, initial, counts, t, files }: Props) {
       {section(f.sectionFiles, files)}
 
       <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur sm:mx-0 sm:flex-row sm:rounded-2xl sm:border">
-        <button type="button" disabled={pending} onClick={() => run("save")} className="min-h-12 flex-1 rounded-xl border border-brand bg-white px-5 font-semibold text-brand disabled:opacity-60">
-          {pending ? t.loading : f.saveDraft}
-        </button>
-        <button type="button" disabled={pending || missing.length > 0} onClick={() => run("submit")} className="min-h-12 flex-1 rounded-xl bg-brand px-5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-          {pending ? t.loading : f.submit}
-        </button>
+        {mode === "approved" ? (
+          <button type="button" disabled={pending || missing.length > 0 || !dirty} onClick={() => run("approved")} className="min-h-12 flex-1 rounded-xl bg-brand px-5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+            {pending ? t.loading : f.saveChanges}
+          </button>
+        ) : (
+          <>
+            <button type="button" disabled={pending} onClick={() => run("save")} className="min-h-12 flex-1 rounded-xl border border-brand bg-white px-5 font-semibold text-brand disabled:opacity-60">
+              {pending ? t.loading : f.saveDraft}
+            </button>
+            <button type="button" disabled={pending || missing.length > 0} onClick={() => run("submit")} className="min-h-12 flex-1 rounded-xl bg-brand px-5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+              {pending ? t.loading : f.submit}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

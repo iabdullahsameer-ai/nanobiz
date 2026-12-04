@@ -12,6 +12,11 @@ export const GOVERNORATES = [
 ] as const;
 
 export type BusinessStatus = "draft" | "pending_review" | "approved" | "rejected";
+export const STATUSES: BusinessStatus[] = ["draft", "pending_review", "approved", "rejected"];
+
+/** Nano's price rating, chosen by the admin when approving. */
+export const RATINGS = ["bargain", "fair", "overpriced", "undervalued"] as const;
+export type Rating = (typeof RATINGS)[number];
 export const MAX_BUSINESSES = 5;
 
 export const FILE_RULES = {
