@@ -1,6 +1,6 @@
 -- Phase 1: user profiles, roles, and server-side rate limiting.
--- Roles are NEVER taken from the client after signup. is_admin can only be set
--- through app_metadata (service role) by scripts/create-admin.mjs.
+-- Roles are NEVER taken from the client after signup. is_admin is only granted by
+-- scripts/create-admin.mjs (see 20261204000002_admin_allowlist.sql).
 
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;

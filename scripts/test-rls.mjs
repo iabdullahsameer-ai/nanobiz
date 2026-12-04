@@ -88,7 +88,12 @@ try {
   const rl = await ca.rpc("check_rate_limit", { p_key: "x", p_max: 1, p_window_seconds: 1 });
   check("user cannot call rate limiter directly", !!rl.error);
 
+  const reg = await ca.rpc("register_admin_email", { p_email: a.user.email });
+  check("user cannot add self to admin list", !!reg.error);
+
   const anon = createClient(url, publishable, { auth: { persistSession: false } });
+  const anonReg = await anon.rpc("register_admin_email", { p_email: "x@example.com" });
+  check("visitor cannot add to admin list", !!anonReg.error);
   const anonRead = await anon.from("profiles").select("id");
   check("visitor cannot read profiles", !!anonRead.error || (anonRead.data?.length ?? 0) === 0);
 

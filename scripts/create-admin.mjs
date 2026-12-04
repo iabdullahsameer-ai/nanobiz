@@ -28,23 +28,22 @@ async function findUser(target) {
   return null;
 }
 
+const { error: regErr } = await admin.rpc("register_admin_email", { p_email: email });
+if (regErr) throw regErr;
+
 let user = await findUser(email);
 
 if (!user) {
   const { data, error } = await admin.auth.admin.createUser({
     email,
     email_confirm: true,
-    app_metadata: { nano_admin: true },
     user_metadata: { full_name: "Nano Admin" },
   });
   if (error) throw error;
   user = data.user;
   console.log("Admin account created.");
 } else {
-  const { error } = await admin.auth.admin.updateUserById(user.id, {
-    app_metadata: { ...user.app_metadata, nano_admin: true },
-    email_confirm: true,
-  });
+  const { error } = await admin.auth.admin.updateUserById(user.id, { email_confirm: true });
   if (error) throw error;
   const { error: pErr } = await admin.from("profiles").update({ is_admin: true }).eq("id", user.id);
   if (pErr) throw pErr;
