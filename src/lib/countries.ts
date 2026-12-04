@@ -2,7 +2,9 @@ import { getCountries, getCountryCallingCode, type CountryCode } from "libphonen
 
 export type Country = { code: CountryCode; name: string; dial: string };
 
-const arNames = new Intl.DisplayNames(["ar"], { type: "region" });
+const icuNames = new Intl.DisplayNames(["ar"], { type: "region" });
+const overrides: Record<string, string> = { PS: "فلسطين" };
+const arNames = { of: (code: string) => overrides[code] ?? icuNames.of(code) };
 
 /** Every country with a phone numbering plan, Arabic names, Egypt first. */
 export const countries: Country[] = getCountries()
