@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Alert } from "@/components/ui";
 import { getMessages } from "@/i18n";
 import { requireUser } from "@/lib/auth";
@@ -68,6 +69,11 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
       <section className="rounded-2xl border border-dashed border-line p-6">
         <h2 className="text-lg font-bold">{m.nextStepsTitle}</h2>
         <p className="mt-2 text-ink-muted">{m.nextSteps}</p>
+        {p?.is_seller && (
+          <Link href="/seller" className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover">
+            {m.sellerCta}
+          </Link>
+        )}
       </section>
     </div>
   );

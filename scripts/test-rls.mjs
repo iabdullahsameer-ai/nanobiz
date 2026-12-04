@@ -16,6 +16,7 @@ const admin = createClient(url, secret, { auth: { persistSession: false, autoRef
 const tag = randomBytes(4).toString("hex");
 const pw = `Test${randomBytes(6).toString("hex")}9`;
 const created = [];
+let bizId;
 let failures = 0;
 
 function check(name, ok, detail = "") {
@@ -99,7 +100,96 @@ try {
 
   const anonInsert = await anon.from("profiles").insert({ id: crypto.randomUUID(), full_name: "x", country: "EG", phone: "+201001234560", is_buyer: true });
   check("visitor cannot insert profiles", !!anonInsert.error);
+
+  // ───────── phase 2: businesses & files ─────────
+  const cb = await signIn(b.user.email);
+
+  const buyerBiz = await cb.from("businesses").insert({ title: null }).select("id");
+  check("buyer cannot create a business", !!buyerBiz.error);
+
+  const biz = await ca.from("businesses").insert({ title: null }).select("id, status").single();
+  check("seller creates a draft", !biz.error && biz.data?.status === "draft", biz.error?.message);
+  bizId = biz.data?.id;
+
+  const year = new Date().getFullYear();
+  const save = await ca.rpc("save_business", {
+    p_id: bizId,
+    p_business: {
+      title: "كافيه تجربة", category: "cafe_restaurant", description: "وصف", governorate: "cairo", area: "مدينة نصر",
+      address: "شارع", founded_year: year - 5, employees: 4, asking_price_egp: 1500000, sale_type: "full",
+      sale_reason: "سفر", premises_type: "rented", monthly_rent_egp: 20000, lease_months_remaining: 30,
+      transferred_debts_egp: 0, owner_operated: true, manager_salary_egp: 15000, social_links: [], details_visible_to: "buyers",
+    },
+    p_financials: [
+      { year: year - 1, revenue_egp: 2000000, expenses_egp: 1500000, net_profit_egp: 500000 },
+      { year: year - 2, revenue_egp: 1800000, expenses_egp: 1400000, net_profit_egp: 400000 },
+    ],
+    p_assets: [{ name: "ماكينة", description: null, estimated_value_egp: 100000 }],
+  });
+  check("seller saves own draft", !save.error, save.error?.message);
+
+  const selfApprove = await ca.from("businesses").update({ status: "approved" }).eq("id", bizId);
+  check("seller cannot approve own business", !!selfApprove.error);
+
+  const steal = await ca.from("businesses").update({ owner_id: b.user.id }).eq("id", bizId);
+  check("seller cannot change owner", !!steal.error);
+
+  const otherRead = await cb.from("businesses").select("id").eq("id", bizId);
+  check("other user cannot read the business", (otherRead.data?.length ?? 0) === 0);
+  const otherFin = await cb.from("business_financials").select("year").eq("business_id", bizId);
+  check("other user cannot read financials", (otherFin.data?.length ?? 0) === 0);
+  const otherSave = await cb.rpc("save_business", { p_id: bizId, p_business: { title: "x" }, p_financials: [], p_assets: [] });
+  check("other user cannot edit the business", !!otherSave.error);
+
+  const early = await ca.rpc("submit_business", { p_id: bizId });
+  check("submit without files is refused", !!early.error);
+
+  const png = new Blob([Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13])], { type: "image/png" });
+  const ownUp = await ca.storage.from("business-docs").upload(`${bizId}/cr-test.png`, png, { contentType: "image/png" });
+  check("seller uploads to own business folder", !ownUp.error, ownUp.error?.message);
+
+  const intrude = await cb.storage.from("business-docs").upload(`${bizId}/evil.png`, png, { contentType: "image/png" });
+  check("other user cannot upload into someone's folder", !!intrude.error);
+
+  const peek = await cb.storage.from("business-docs").download(`${bizId}/cr-test.png`);
+  check("other user cannot download private documents", !!peek.error);
+  const peekUrl = await cb.storage.from("business-docs").createSignedUrl(`${bizId}/cr-test.png`, 60);
+  check("other user cannot get a link to private documents", !!peekUrl.error);
+
+  const anonPeek = await anon.storage.from("business-docs").download(`${bizId}/cr-test.png`);
+  check("visitor cannot download private documents", !!anonPeek.error);
+
+  const badPath = await ca.storage.from("business-docs").upload(`not-a-business/x.png`, png, { contentType: "image/png" });
+  check("upload outside a business folder is refused", !!badPath.error);
+
+  const exe = await ca.storage.from("business-docs").upload(`${bizId}/x.exe`, new Blob(["MZ"], { type: "application/x-msdownload" }), { contentType: "application/x-msdownload" });
+  check("disallowed file type is refused", !!exe.error);
+
+  const fileInsert = await ca.from("business_files").insert({ business_id: bizId, kind: "photo", bucket: "business-photos", path: `${bizId}/fake.webp`, mime_type: "image/webp", size_bytes: 10 });
+  check("seller cannot register files directly", !!fileInsert.error);
+
+  // simulate server-registered files, then submit
+  const rows = [
+    ["commercial_register", "business-docs"], ["tax_card", "business-docs"], ["financials", "business-docs"],
+    ["photo", "business-photos"], ["photo", "business-photos"], ["photo", "business-photos"],
+  ].map(([kind, bucket], i) => ({ business_id: bizId, kind, bucket, path: `${bizId}/t${i}`, mime_type: "image/png", size_bytes: 10 }));
+  await admin.from("business_files").insert(rows);
+  const submit = await ca.rpc("submit_business", { p_id: bizId });
+  check("complete business can be submitted", !submit.error, submit.error?.message);
+
+  const lockedEdit = await ca.from("businesses").update({ title: "تعديل" }).eq("id", bizId).select("id");
+  check("business under review is locked", (lockedEdit.data?.length ?? 0) === 0);
+  const lockedUpload = await ca.storage.from("business-docs").upload(`${bizId}/late.png`, png, { contentType: "image/png" });
+  check("no uploads while under review", !!lockedUpload.error);
+
+  const otherWithdraw = await cb.rpc("withdraw_business", { p_id: bizId });
+  check("other user cannot withdraw it", !!otherWithdraw.error);
+
+  for (let i = 0; i < 4; i++) await ca.from("businesses").insert({ title: null });
+  const sixth = await ca.from("businesses").insert({ title: null }).select("id");
+  check("sixth business is refused (limit 5)", !!sixth.error);
 } finally {
+  if (bizId) await admin.storage.from("business-docs").remove([`${bizId}/cr-test.png`]);
   for (const id of created) await admin.auth.admin.deleteUser(id);
   console.log(`cleaned up ${created.length} test users`);
 }
