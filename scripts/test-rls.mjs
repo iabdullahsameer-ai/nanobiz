@@ -265,6 +265,84 @@ try {
 
   const unpublish = await cadm.rpc("admin_reject_business", { p_id: bizId, p_reason: "البيزنس اتقفل حسب كلام المالك." });
   check("admin can pull a published business", !unpublish.error && (await status()) === "rejected", unpublish.error?.message);
+
+  // ───────── phase 4: what visitors, buyers and others can see; favorites ─────────
+  const hiddenNow = await anon.from("listings").select("id").eq("id", bizId);
+  check("pulled business is not listed", (hiddenNow.data?.length ?? 0) === 0);
+  const hiddenDirect = await cb.from("listings_full").select("id").eq("id", bizId);
+  check("pulled business is hidden from buyers too", (hiddenDirect.data?.length ?? 0) === 0);
+
+  await ca.rpc("submit_business", { p_id: bizId });
+  const pendingListed = await anon.from("listings").select("id").eq("id", bizId);
+  check("business under review is not listed", (pendingListed.data?.length ?? 0) === 0);
+  await cadm.rpc("admin_approve_business", { p_id: bizId, p_rating: "fair", p_reason: "في النطاق العادل" });
+
+  const pub = await anon.from("listings").select("id, title, rating").eq("id", bizId);
+  check("approved business is listed for visitors", pub.data?.length === 1, pub.error?.message);
+  const pubAddr = await anon.from("listings").select("address").eq("id", bizId);
+  check("visitors cannot get the address from listings", !!pubAddr.error);
+  const pubOwner = await anon.from("listings").select("owner_id").eq("id", bizId);
+  check("listings never expose the owner", !!pubOwner.error);
+  const anonFull = await anon.from("listings_full").select("id");
+  check("visitors cannot read the numbers", !!anonFull.error);
+  const anonFin = await anon.from("listing_financials").select("year");
+  check("visitors cannot read financial years", !!anonFin.error);
+  const anonContacts = await anon.from("listing_contacts").select("id");
+  check("visitors cannot read contacts", !!anonContacts.error);
+  const anonFav = await anon.from("favorites").select("business_id");
+  check("visitors cannot read favorites", !!anonFav.error || (anonFav.data?.length ?? 0) === 0);
+
+  const s = await makeUser("s", { full_name: "Test Seller Only", country: "EG", phone: "+201001234571", is_buyer: false, is_seller: true });
+  const cs = await signIn(s.user.email);
+  const sellerFull = await cs.from("listings_full").select("id").eq("id", bizId);
+  check("seller-only account cannot see the numbers", (sellerFull.data?.length ?? 0) === 0);
+  const sellerContacts = await cs.from("listing_contacts").select("id").eq("id", bizId);
+  check("seller-only account cannot see contacts", (sellerContacts.data?.length ?? 0) === 0);
+
+  const buyerFull = await cb.from("listings_full").select("payback_years, adjusted_profit_egp").eq("id", bizId).single();
+  // price 1,900,000 ÷ (500,000 − 12 × 15,000) = 5.9375 → 5.9
+  check("buyer sees numbers with payback years", Number(buyerFull.data?.payback_years) === 5.9, JSON.stringify(buyerFull.data ?? buyerFull.error));
+  const buyerFin = await cb.from("listing_financials").select("year").eq("business_id", bizId);
+  check("buyer sees financial years", buyerFin.data?.length === 2);
+  const buyerContacts = await cb.from("listing_contacts").select("address").eq("id", bizId);
+  check("buyer sees address when seller allowed buyers", buyerContacts.data?.length === 1);
+  await saveAs(ca, { title: "كافيه تجربة معدّل", description: "وصف أطول", asking_price_egp: 1900000, details_visible_to: "admin" });
+  const buyerContacts2 = await cb.from("listing_contacts").select("address").eq("id", bizId);
+  check("buyer cannot see address when seller chose admin only", (buyerContacts2.data?.length ?? 0) === 0);
+  const adminContacts = await cadm.from("listing_contacts").select("address").eq("id", bizId);
+  check("admin still sees the address", adminContacts.data?.length === 1);
+  check("visibility change keeps it published", (await status()) === "approved");
+
+  const photoPath = `${bizId}/${crypto.randomUUID()}.png`;
+  const photoUp = await ca.storage.from("business-photos").upload(photoPath, png, { contentType: "image/png" });
+  await admin.from("business_files").insert({ business_id: bizId, kind: "photo", bucket: "business-photos", path: photoPath, mime_type: "image/png", size_bytes: 12 });
+  const anonPhoto = await anon.storage.from("business-photos").createSignedUrl(photoPath, 60);
+  check("visitors get links to photos of approved businesses", !photoUp.error && !anonPhoto.error, photoUp.error?.message ?? anonPhoto.error?.message);
+  const anonDoc = await anon.storage.from("business-docs").createSignedUrl(`${bizId}/cr-test.png`, 60);
+  check("visitors still cannot get links to documents", !!anonDoc.error);
+  const buyerDoc = await cb.storage.from("business-docs").createSignedUrl(`${bizId}/cr-test.png`, 60);
+  check("buyers cannot get links to documents", !!buyerDoc.error);
+
+  const fav = await cb.from("favorites").insert({ business_id: bizId });
+  check("buyer adds an approved business to favorites", !fav.error, fav.error?.message);
+  const favOther = await cb.from("favorites").insert({ business_id: bizId, user_id: a.user.id });
+  check("buyer cannot add favorites for someone else", !!favOther.error);
+  const peekFav = await ca.from("favorites").select("business_id").eq("user_id", b.user.id);
+  check("users cannot see other users' favorites", (peekFav.data?.length ?? 0) === 0);
+  const sellerFav = await cs.from("favorites").insert({ business_id: bizId });
+  check("seller-only account cannot add favorites", !!sellerFav.error);
+  const { data: draftBiz } = await ca.from("businesses").select("id").eq("status", "draft").limit(1).single();
+  const favDraft = await cb.from("favorites").insert({ business_id: draftBiz.id });
+  check("cannot favorite an unpublished business", !!favDraft.error);
+
+  await cadm.rpc("admin_reject_business", { p_id: bizId, p_reason: "سحب للاختبار بعد المفضلة." });
+  const photoAfter = await anon.storage.from("business-photos").createSignedUrl(photoPath, 60);
+  check("photos stop being public when a business is pulled", !!photoAfter.error);
+  const favGone = await cb.from("listings_full").select("id").eq("id", bizId);
+  check("pulled business disappears for buyers who saved it", (favGone.data?.length ?? 0) === 0);
+  const unfav = await cb.from("favorites").delete().eq("business_id", bizId).select("business_id");
+  check("buyer removes a favorite", unfav.data?.length === 1, unfav.error?.message);
+  await admin.storage.from("business-photos").remove([photoPath]);
 } finally {
   if (bizId) await admin.storage.from("business-docs").remove([`${bizId}/cr-test.png`]);
   for (const id of created) await admin.auth.admin.deleteUser(id);

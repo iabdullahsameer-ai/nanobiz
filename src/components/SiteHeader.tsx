@@ -24,13 +24,25 @@ export async function SiteHeader() {
         </Link>
         <nav aria-label={t.nav.mainLabel}>
           <ul className="flex items-center gap-1 text-sm sm:text-base">
-            <li className="hidden sm:block">
+            <li>
+              <Link href="/businesses" className={linkCls}>
+                {t.browse.navLabel}
+              </Link>
+            </li>
+            <li className="hidden lg:block">
               <Link href="/how-it-works" className={linkCls}>
                 {t.nav.howItWorks}
               </Link>
             </li>
             {user ? (
               <>
+                {user.profile?.is_buyer && (
+                  <li>
+                    <Link href="/favorites" className={linkCls}>
+                      {t.favorites.navLabel}
+                    </Link>
+                  </li>
+                )}
                 {user.profile?.is_admin && (
                   <li>
                     <Link href="/admin" className={linkCls}>

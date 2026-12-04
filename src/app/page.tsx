@@ -14,6 +14,12 @@ export default function HomePage() {
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/85">{t.lead}</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
+              href="/businesses"
+              className="inline-flex min-h-12 items-center rounded-xl bg-lime px-6 font-semibold text-ink transition hover:bg-lime/90"
+            >
+              {t.ctaBrowse}
+            </Link>
+            <Link
               href="/signup"
               className="inline-flex min-h-12 items-center rounded-xl bg-brand px-6 font-semibold text-white transition hover:bg-brand-hover"
             >

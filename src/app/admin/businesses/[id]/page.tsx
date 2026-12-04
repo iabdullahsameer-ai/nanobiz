@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getMessages } from "@/i18n";
 import { getBusinessForReview, requireAdmin } from "@/lib/admin";
-import { FILE_KINDS, RATINGS, type Rating } from "@/lib/business";
+import { FILE_KINDS, RATINGS, percent, type Rating } from "@/lib/business";
 import { countryName } from "@/lib/countries";
 import { suggestRating } from "@/lib/valuation";
 import { approveBusiness, rejectBusiness, updateRating } from "@/app/actions/admin";
@@ -150,7 +150,7 @@ export default async function ReviewBusinessPage({ params, searchParams }: PageP
                   [r.managerCost, egp(suggestion.managerCost)],
                   [r.adjusted, egp(suggestion.adjusted)],
                   [r.debts, egp(suggestion.debts)],
-                  ...(suggestion.share < 1 ? [[r.share, `${money.format(suggestion.share * 100)}%`] as [string, ReactNode]] : []),
+                  ...(suggestion.share < 1 ? [[r.share, percent(suggestion.share * 100)] as [string, ReactNode]] : []),
                   [r.range, `${egp(suggestion.low)} – ${egp(suggestion.high)}`],
                   [r.assetsValue, egp(suggestion.assetsValue)],
                   [r.askingPrice, <strong key="p">{egp(suggestion.price)}</strong>],
@@ -238,7 +238,7 @@ export default async function ReviewBusinessPage({ params, searchParams }: PageP
         <Facts
           rows={[
             [t.form.askingPrice, egp(b.asking_price_egp)],
-            [t.form.saleType, b.sale_type === "partial" ? `${t.form.salePartial} (${money.format(b.sale_percentage ?? 0)}%)` : b.sale_type === "full" ? t.form.saleFull : r.none],
+            [t.form.saleType, b.sale_type === "partial" ? `${t.form.salePartial} (${percent(b.sale_percentage ?? 0)})` : b.sale_type === "full" ? t.form.saleFull : r.none],
             [t.form.saleReason, b.sale_reason ?? r.none],
           ]}
         />

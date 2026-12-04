@@ -142,3 +142,7 @@ export function missingItems(d: Partial<Draft>, files: FileCounts, now = new Dat
   need(files.photo < 3, "file_photo");
   return m;
 }
+
+const percentFormat = new Intl.NumberFormat("ar-EG", { style: "percent", maximumFractionDigits: 1 });
+/** 40 → "٤٠٪" (the sign sits where Arabic readers expect it). */
+export const percent = (n: number) => percentFormat.format(n / 100);

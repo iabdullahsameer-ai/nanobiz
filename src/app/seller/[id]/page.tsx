@@ -86,6 +86,11 @@ export default async function SellerBusinessPage({ params, searchParams }: PageP
           </div>
         </section>
       )}
+      {approved && (
+        <Link href={`/businesses/${b.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-brand bg-white px-5 text-sm font-semibold text-brand hover:bg-surface">
+          {s.publicPage}
+        </Link>
+      )}
       {approved && <Alert tone="info">{s.approvedEditNote}</Alert>}
 
       {editable ? (

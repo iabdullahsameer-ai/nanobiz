@@ -23,6 +23,11 @@ export function SiteFooter() {
               </Link>
             </li>
             <li>
+              <Link href="/businesses" className="text-ink-muted underline-offset-4 hover:text-brand hover:underline">
+                {t.browse.navLabel}
+              </Link>
+            </li>
+            <li>
               <Link
                 href="/how-it-works"
                 className="text-ink-muted underline-offset-4 hover:text-brand hover:underline"
