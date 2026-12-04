@@ -12,6 +12,7 @@ export type Profile = {
   is_seller: boolean;
   is_admin: boolean;
   suspended_at: string | null;
+  deletion_requested_at: string | null;
 };
 
 export type CurrentUser = { id: string; email: string; profile: Profile | null };
@@ -25,7 +26,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, full_name, country, phone, is_buyer, is_seller, is_admin, suspended_at")
+    .select("id, full_name, country, phone, is_buyer, is_seller, is_admin, suspended_at, deletion_requested_at")
     .eq("id", data.user.id)
     .maybeSingle<Profile>();
 

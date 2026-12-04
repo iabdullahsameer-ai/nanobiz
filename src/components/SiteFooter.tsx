@@ -35,6 +35,16 @@ export function SiteFooter() {
                 {t.nav.howItWorks}
               </Link>
             </li>
+            <li>
+              <Link href="/terms" className="text-ink-muted underline-offset-4 hover:text-brand hover:underline">
+                {t.footer.terms}
+              </Link>
+            </li>
+            <li>
+              <Link href="/privacy" className="text-ink-muted underline-offset-4 hover:text-brand hover:underline">
+                {t.footer.privacy}
+              </Link>
+            </li>
           </ul>
         </nav>
       </div>

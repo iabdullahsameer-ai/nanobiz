@@ -5,6 +5,8 @@ import { getMessages } from "@/i18n";
 import { requireUser } from "@/lib/auth";
 import { countryName } from "@/lib/countries";
 import { PasswordForm, ProfileForm } from "./AccountForms";
+import { cancelAccountDeletion, requestAccountDeletion } from "@/app/actions/account";
+import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 
 const t = getMessages();
 export const metadata: Metadata = { title: t.account.title, robots: { index: false } };
@@ -27,6 +29,10 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
 
       {sp.confirmed === "1" && <Alert tone="success">{m.confirmed}</Alert>}
       {sp.password === "changed" && <Alert tone="success">{m.passwordChanged}</Alert>}
+      {sp.deletion === "requested" && <Alert tone="success">{m.deletionRequested}</Alert>}
+      {sp.deletion === "cancelled" && <Alert tone="success">{m.deletionCancelled}</Alert>}
+      {sp.deletion === "limited" && <Alert tone="error">{t.errors.rateLimited}</Alert>}
+      {sp.deletion === "error" && <Alert tone="error">{t.errors.generic}</Alert>}
 
       <section className="rounded-2xl border border-line bg-white p-6">
         <h2 className="text-lg font-bold">{m.rolesTitle}</h2>
@@ -87,6 +93,28 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           )}
         </div>
       </section>
+      {p && !p.is_admin && (
+        <section className="rounded-2xl border border-line bg-white p-6">
+          <h2 className="text-lg font-bold">{m.deletionTitle}</h2>
+          {p.deletion_requested_at ? (
+            <>
+              <p className="mt-2 text-sm">{m.deletionPending}</p>
+              <form action={cancelAccountDeletion} className="mt-4">
+                <button className="inline-flex min-h-11 items-center rounded-xl border border-brand px-5 text-sm font-semibold text-brand hover:bg-surface">{m.deletionCancel}</button>
+              </form>
+            </>
+          ) : (
+            <>
+              <p className="mt-2 text-sm text-ink-muted">{m.deletionBody}</p>
+              <form action={requestAccountDeletion} className="mt-4">
+                <ConfirmSubmit message={m.deletionConfirm} className="inline-flex min-h-11 items-center rounded-xl border border-red-300 px-5 text-sm font-semibold text-red-800 hover:bg-red-50">
+                  {m.deletionButton}
+                </ConfirmSubmit>
+              </form>
+            </>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import Form from "next/form";
 import { getMessages } from "@/i18n";
 import { listUsers, requireAdmin, USER_FILTERS, type UserFilter } from "@/lib/admin";
 import { countryName } from "@/lib/countries";
+import { Alert } from "@/components/ui";
 
 const t = getMessages();
 export const metadata: Metadata = { title: t.admin.users.title, robots: { index: false } };
@@ -29,6 +30,7 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
         <h1 className="text-3xl font-bold text-night">{u.title} <span className="text-lg text-ink-muted">({fmt.format(total)})</span></h1>
         <p className="mt-2 text-ink-muted">{u.lead}</p>
       </div>
+      {sp.done === "deleted" && <Alert tone="success">{u.deletedDone}</Alert>}
       <Form action="/admin/users" className="flex gap-2">
         {filter && <input type="hidden" name="filter" value={filter} />}
         <label className="sr-only" htmlFor="user-q">{u.search}</label>
@@ -59,6 +61,7 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1">
+                    {p.deletion_requested_at && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">{u.deletionRequested}</span>}
                     {p.suspended_at && <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-900">{u.suspended}</span>}
                     {p.is_admin && <span className="rounded-full bg-night px-3 py-1 text-xs font-bold text-white">{m.roleAdmin}</span>}
                     {p.is_seller && <span className="rounded-full bg-lime px-3 py-1 text-xs font-bold text-ink">{m.roleSeller}</span>}

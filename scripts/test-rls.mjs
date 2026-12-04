@@ -29,7 +29,7 @@ async function makeUser(label, meta) {
     email: `rls-${label}-${tag}@example.com`,
     password: pw,
     email_confirm: true,
-    user_metadata: meta,
+    user_metadata: { terms_accepted: true, ...meta },
   });
   if (data?.user) created.push(data.user.id);
   return { user: data?.user, error };
@@ -52,6 +52,8 @@ try {
 
   const noRole = await makeUser("d", { full_name: "Test D", country: "EG", phone: "+201001234568" });
   check("signup without a role is rejected", !!noRole.error);
+  const noTerms = await makeUser("t", { full_name: "Test T", country: "EG", phone: "+201001234572", is_buyer: true, terms_accepted: false });
+  check("signup without accepting the terms is rejected", !!noTerms.error);
 
   const fakeAdmin = await makeUser("e", { full_name: "Test E", country: "EG", phone: "+201001234569", is_buyer: true, is_admin: true });
   if (fakeAdmin.user) {

@@ -135,6 +135,18 @@ export function requestSellerEmail(p: { name: string; title: string; country: st
   });
 }
 
+export function accountDeletionAdminEmail(p: { name: string; email: string; link: string }) {
+  const e = getMessages().emails.deletion;
+  return render(fill(e.subject, { name: p.name }), {
+    title: e.title,
+    intro: fill(e.intro, { name: p.name }),
+    blocks: [{ label: e.emailLabel, value: p.email }],
+    button: e.button,
+    link: p.link,
+    note: e.note,
+  });
+}
+
 // ───────── sending with a log ─────────
 const FROM = "نانو <no-reply@nanobiz.online>";
 const TRIES = 2;

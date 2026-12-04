@@ -162,3 +162,32 @@ export async function setUserSuspended(formData: FormData) {
   revalidatePath("/", "layout");
   redirect(`/admin/users/${id}?done=${suspend ? "suspended" : "restored"}`);
 }
+
+// ───────── users: permanent deletion (only after the user asked for it) ─────────
+export async function deleteUserForGood(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (!UUID_RE.test(id)) redirect("/admin/users");
+
+  const admin = createAdminClient();
+  const { data: profile } = await admin.from("profiles").select("is_admin, deletion_requested_at").eq("id", id).maybeSingle();
+  if (!profile || profile.is_admin || !profile.deletion_requested_at) redirect(`/admin/users/${id}?error=generic`);
+
+  // files first (they aren't removed by the database cascade), then emails sent to them, then the account
+  const { data: businesses } = await admin.from("businesses").select("id").eq("owner_id", id);
+  for (const b of businesses ?? []) {
+    for (const bucket of ["business-docs", "business-photos"]) {
+      const { data: objects } = await admin.storage.from(bucket).list(b.id, { limit: 1000 });
+      if (objects?.length) await admin.storage.from(bucket).remove(objects.map((o) => `${b.id}/${o.name}`));
+    }
+  }
+  const { data: authUser } = await admin.auth.admin.getUserById(id);
+  if (authUser.user?.email) await admin.from("email_log").delete().eq("to_email", authUser.user.email);
+  const { error } = await admin.auth.admin.deleteUser(id);
+  if (error) {
+    console.error("delete user failed", error.code, error.message);
+    redirect(`/admin/users/${id}?error=generic`);
+  }
+  revalidatePath("/", "layout");
+  redirect("/admin/users?done=deleted");
+}

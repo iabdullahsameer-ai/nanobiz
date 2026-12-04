@@ -160,7 +160,7 @@ export async function listEmails(status?: "failed" | null) {
 }
 
 // ───────── users ─────────
-export const USER_FILTERS = ["buyers", "sellers", "suspended"] as const;
+export const USER_FILTERS = ["buyers", "sellers", "suspended", "deletion"] as const;
 export type UserFilter = (typeof USER_FILTERS)[number];
 
 export type AdminUserRow = {
@@ -172,10 +172,11 @@ export type AdminUserRow = {
   is_seller: boolean;
   is_admin: boolean;
   suspended_at: string | null;
+  deletion_requested_at: string | null;
   created_at: string;
 };
 
-const USER_COLUMNS = "id, full_name, country, phone, is_buyer, is_seller, is_admin, suspended_at, created_at";
+const USER_COLUMNS = "id, full_name, country, phone, is_buyer, is_seller, is_admin, suspended_at, deletion_requested_at, created_at";
 
 /** Emails and sign-in times live in auth.users, which only the server key can read. */
 async function authInfo() {
@@ -189,6 +190,7 @@ export async function listUsers(opts: { filter?: UserFilter | null; q?: string }
   if (opts.filter === "buyers") q = q.eq("is_buyer", true);
   if (opts.filter === "sellers") q = q.eq("is_seller", true);
   if (opts.filter === "suspended") q = q.not("suspended_at", "is", null);
+  if (opts.filter === "deletion") q = q.not("deletion_requested_at", "is", null);
   if (opts.q) q = q.ilike("full_name", `%${opts.q}%`);
   const [{ data, count, error }, info] = await Promise.all([q.returns<AdminUserRow[]>(), authInfo()]);
   if (error) throw error;

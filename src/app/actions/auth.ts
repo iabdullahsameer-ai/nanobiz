@@ -63,6 +63,7 @@ export async function signUp(_prev: FormState, fd: FormData): Promise<FormState>
     country: str(fd, "country"),
     phone: str(fd, "phone"),
     role,
+    terms: str(fd, "terms") === "on" ? "on" : "",
   };
   const parsed = signupSchema.safeParse({
     ...values,
@@ -70,6 +71,7 @@ export async function signUp(_prev: FormState, fd: FormData): Promise<FormState>
     confirmPassword: str(fd, "confirmPassword"),
     wantsBuy: role === "buyer" || role === "both",
     wantsSell: role === "seller" || role === "both",
+    terms: values.terms === "on",
   });
   if (!parsed.success) return { status: "error", fieldErrors: localize(fieldErrors(parsed.error)), values };
 
@@ -89,6 +91,7 @@ export async function signUp(_prev: FormState, fd: FormData): Promise<FormState>
         phone: normalizePhone(d.phone, d.country),
         is_buyer: d.wantsBuy,
         is_seller: d.wantsSell,
+        terms_accepted: true,
       },
     },
   });

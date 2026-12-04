@@ -106,6 +106,20 @@ export function SignupForm({ m, common, countries }: Props) {
         {e.role && <p className="mt-2 text-sm text-red-700">{e.role}</p>}
       </fieldset>
 
+      <div>
+        <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed">
+          <input type="checkbox" name="terms" defaultChecked={v.terms === "on"} className="mt-1 h-5 w-5 shrink-0 accent-[#5B2EE5]" aria-invalid={e.terms ? true : undefined} />
+          <span>
+            {m.termsBefore}{" "}
+            <Link href="/terms" target="_blank" className="font-semibold text-brand underline underline-offset-4">{m.termsLink}</Link>{" "}
+            {m.termsAnd}{" "}
+            <Link href="/privacy" target="_blank" className="font-semibold text-brand underline underline-offset-4">{m.privacyLink}</Link>
+            {m.termsAfter}
+          </span>
+        </label>
+        {e.terms && <p className="mt-2 text-sm text-red-700">{e.terms}</p>}
+      </div>
+
       <SubmitButton pendingLabel={common.loading}>{m.submit}</SubmitButton>
 
       <p className="text-center text-sm text-ink-muted">

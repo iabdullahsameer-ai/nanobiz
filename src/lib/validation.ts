@@ -12,6 +12,7 @@ export type ErrorKey =
   | "phoneInvalid"
   | "roleRequired"
   | "sellerEgyptOnly"
+  | "termsRequired"
   | "required";
 
 const email = z.string().trim().toLowerCase().max(254).email({ error: "emailInvalid" });
@@ -39,6 +40,7 @@ export const signupSchema = z
     phone: z.string().trim().min(4, { error: "phoneInvalid" }).max(30, { error: "phoneInvalid" }),
     wantsBuy: z.boolean(),
     wantsSell: z.boolean(),
+    terms: z.literal(true, { error: "termsRequired" }),
   })
   .superRefine((v, ctx) => {
     if (v.password !== v.confirmPassword)

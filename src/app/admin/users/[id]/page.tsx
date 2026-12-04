@@ -5,7 +5,7 @@ import { getMessages } from "@/i18n";
 import { getUser, requireAdmin } from "@/lib/admin";
 import { adminListRequests } from "@/lib/requests";
 import { countryName } from "@/lib/countries";
-import { setUserSuspended } from "@/app/actions/admin";
+import { deleteUserForGood, setUserSuspended } from "@/app/actions/admin";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Alert } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
@@ -44,6 +44,19 @@ export default async function AdminUserPage({ params, searchParams }: PageProps<
       {sp.done === "restored" && <Alert tone="success">{u.restoredDone}</Alert>}
       {sp.error === "admin" && <Alert tone="error">{u.adminNote}</Alert>}
       {sp.error === "generic" && <Alert tone="error">{t.errors.generic}</Alert>}
+
+      {p.deletion_requested_at && canSuspend && (
+        <section className="rounded-2xl border border-red-300 bg-red-50 p-5 text-red-950">
+          <h2 className="font-bold">{u.deletionTitle.replace("{date}", date.format(new Date(p.deletion_requested_at)))}</h2>
+          <p className="mt-1 text-sm">{u.deletionBody}</p>
+          <form action={deleteUserForGood} className="mt-3">
+            <input type="hidden" name="id" value={p.id} />
+            <ConfirmSubmit message={u.deleteConfirm} className="inline-flex min-h-11 items-center rounded-xl bg-red-700 px-5 text-sm font-semibold text-white hover:bg-red-800">
+              {u.deleteForGood}
+            </ConfirmSubmit>
+          </form>
+        </section>
+      )}
 
       <section className="rounded-2xl border border-line bg-white p-5">
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
