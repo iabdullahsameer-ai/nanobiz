@@ -12,10 +12,16 @@ export default function HomePage() {
           </p>
           <h1 className="max-w-3xl text-4xl font-bold leading-tight sm:text-6xl">{t.title}</h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/85">{t.lead}</p>
-          <div className="mt-8">
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link
+              href="/signup"
+              className="inline-flex min-h-12 items-center rounded-xl bg-brand px-6 font-semibold text-white transition hover:bg-brand-hover"
+            >
+              {t.ctaSignup}
+            </Link>
             <Link
               href="/how-it-works"
-              className="inline-flex min-h-12 items-center rounded-xl bg-brand px-6 font-semibold text-white transition hover:bg-brand-hover"
+              className="inline-flex min-h-12 items-center rounded-xl border border-white/40 px-6 font-semibold text-white transition hover:bg-white/10"
             >
               {t.ctaHow}
             </Link>
