@@ -1,6 +1,7 @@
 "use client";
 
 import ar from "@/i18n/messages/ar.json";
+import { MadeBy } from "@/components/MadeBy";
 import "./globals.css";
 
 const t = ar.errorPage;
@@ -18,9 +19,7 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
             {t.retry}
           </button>
         </main>
-        <p dir="ltr" className="border-t border-line py-4 text-center text-sm font-medium text-ink-muted">
-          {ar.footer.credit}
-        </p>
+        <MadeBy before={ar.footer.creditBefore} after={ar.footer.creditAfter} className="border-t border-line py-4" />
       </body>
     </html>
   );

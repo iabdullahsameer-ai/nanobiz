@@ -15,7 +15,8 @@
     "tagline": "شوف الأرقام قبل ما تشوف المكان.",
     "linksLabel": "روابط",
     "noPayments": "مفيش دفع أونلاين على نانو. فريقنا بيكمل البيعة مع الطرفين برة الموقع.",
-    "credit": "Made by EfhamAI & AbdullahSameer",
+    "creditBefore": "Made by",
+    "creditAfter": "AI & AbdullahSameer",
     "terms": "الشروط",
     "privacy": "الخصوصية"
   },

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MadeBy } from "./MadeBy";
 import { getMessages } from "@/i18n";
 import { LogoMark } from "./Logo";
 
@@ -49,9 +50,7 @@ export function SiteFooter() {
         </nav>
       </div>
       <div className="border-t border-line">
-        <p dir="ltr" className="mx-auto max-w-6xl px-4 py-4 text-center text-sm font-medium text-ink-muted sm:px-6">
-          {t.footer.credit}
-        </p>
+        <MadeBy before={t.footer.creditBefore} after={t.footer.creditAfter} className="mx-auto max-w-6xl px-4 py-4 sm:px-6" />
       </div>
     </footer>
   );
